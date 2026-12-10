@@ -1,0 +1,13 @@
+{
+  // Cloudflare Worker serving the static website.
+  // Deploy: npx wrangler deploy  (runs build.mjs first, then uploads dist/)
+  "name": "kanverawfarms",
+  "compatibility_date": "2026-12-07",
+  "build": {
+    "command": "node build.mjs"
+  },
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash"
+  }
+}

@@ -1,0 +1,9 @@
+# build output and tooling
+dist/
+node_modules/
+.wrangler/
+.dev.vars
+.env*
+
+# private notes (not part of the website)
+Notes.doc

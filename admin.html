@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin Dashboard | Kanveraw Farms</title>
+  <meta name="theme-color" content="#2B6E4D" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500..800,100,1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232B6E4D'/%3E%3Cpath d='M25 12h14v7l5 8v24a5 5 0 0 1-5 5H25a5 5 0 0 1-5-5V27l5-8z' fill='%23DFF76A'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+  <!-- ============ LOGIN ============ -->
+  <section class="login" id="loginView" hidden>
+    <form class="login__card" id="loginForm" novalidate>
+      <a href="index.html" class="brand">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+      <h1>Admin Login</h1>
+      <p class="muted">Sign in to manage customers and daily milk entries.</p>
+      <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
+      <p class="form-error" id="loginError" role="alert"></p>
+      <button class="btn btn--dark btn--block" type="submit">Login</button>
+      <button class="link-btn" type="button" id="forgotBtn" hidden>Forgot password?</button>
+      <a href="index.html" class="back-link">← Back to website</a>
+    </form>
+
+    <!-- Forgot password: send a reset link by email -->
+    <form class="login__card" id="forgotForm" novalidate hidden>
+      <a href="index.html" class="brand">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+      <h1>Reset password</h1>
+      <p class="muted">Enter the admin email. We'll send you a link to set a new password.</p>
+      <label>Email<input type="email" name="email" autocomplete="username" required /></label>
+      <p class="form-error" id="forgotError" role="alert"></p>
+      <p class="form-ok" id="forgotOk" role="status"></p>
+      <button class="btn btn--dark btn--block" type="submit">Send reset link</button>
+      <button class="link-btn" type="button" id="backToLoginBtn">← Back to login</button>
+    </form>
+
+    <!-- Set a new password (opened from the email link) -->
+    <form class="login__card" id="newPassForm" novalidate hidden>
+      <a href="index.html" class="brand">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+      <h1>Set new password</h1>
+      <p class="muted">Choose a new password for the admin account.</p>
+      <label>New password<input type="password" name="password" autocomplete="new-password" minlength="6" required /></label>
+      <label>Confirm password<input type="password" name="confirm" autocomplete="new-password" minlength="6" required /></label>
+      <p class="form-error" id="newPassError" role="alert"></p>
+      <button class="btn btn--dark btn--block" type="submit">Save password</button>
+    </form>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <div class="app" id="appView" hidden>
+    <header class="topbar">
+      <a href="index.html" class="brand">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+      <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+        <button class="tab is-active" data-view="daily" role="tab" aria-selected="true">📅 Daily Entry</button>
+        <button class="tab" data-view="customers" role="tab" aria-selected="false">👥 Customers</button>
+        <button class="tab" data-view="report" role="tab" aria-selected="false">🧾 Customer Bill</button>
+        <button class="tab" data-view="price" role="tab" aria-selected="false">₹ Milk Price</button>
+      </nav>
+      <div class="topbar__right">
+        <span class="store-badge" id="storeBadge" title="Where data is saved"></span>
+        <button class="btn btn--lime btn--sm" id="logoutBtn">Logout</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+
+      <!-- Stats -->
+      <section class="stats" aria-label="Summary">
+        <div class="stat"><small>Customers</small><b id="statCustomers">0</b></div>
+        <div class="stat"><small>Litres on <span id="statDateLbl">today</span></small><b id="statLitres">0 L</b></div>
+        <div class="stat"><small>Amount on <span id="statDateLbl2">today</span></small><b id="statAmount">₹0</b></div>
+        <div class="stat stat--lime"><small>Current price / litre</small><b id="statPrice">₹0</b></div>
+      </section>
+
+      <!-- ===== DAILY ENTRY ===== -->
+      <section class="view is-active" id="view-daily">
+        <div class="panel">
+          <div class="panel__head">
+            <div>
+              <h2>Daily Milk Entry</h2>
+              <p class="muted">Pick a date, then enter the number of ½ L and 1 L packets each customer took.</p>
+            </div>
+            <div class="toolbar">
+              <div class="date-nav">
+                <button class="icon-btn" id="prevDay" aria-label="Previous day">‹</button>
+                <input type="date" id="dailyDate" aria-label="Delivery date" />
+                <button class="icon-btn" id="nextDay" aria-label="Next day">›</button>
+              </div>
+              <input type="search" id="dailySearch" class="search" placeholder="Search customer by name…" aria-label="Search customer by name" />
+            </div>
+          </div>
+
+          <p class="rate-line" id="dailyRate"></p>
+
+          <div class="table-wrap">
+            <table class="grid" id="dailyTable">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Location</th>
+                  <th class="c">½ Litre packets</th>
+                  <th class="c">1 Litre packets</th>
+                  <th class="r">Litres</th>
+                  <th class="r">Amount</th>
+                  <th class="c">Status</th>
+                </tr>
+              </thead>
+              <tbody id="dailyBody"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2"><b>Total for the day</b></td>
+                  <td class="c" id="totHalf">0</td>
+                  <td class="c" id="totOne">0</td>
+                  <td class="r" id="totLitres">0 L</td>
+                  <td class="r" id="totAmount">₹0</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div class="empty" id="dailyEmpty" hidden>
+            <p>No customers yet.</p>
+            <button class="btn btn--dark btn--sm" data-goto="customers">Add your first customer</button>
+          </div>
+          <div class="panel__foot">
+            <span class="muted small" id="dailyDirty"></span>
+            <button class="btn btn--dark" id="saveDaily">Save entries for this date</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== CUSTOMERS ===== -->
+      <section class="view" id="view-customers">
+        <div class="split">
+          <form class="panel" id="customerForm" novalidate>
+            <h2 id="customerFormTitle">Add Customer</h2>
+            <p class="muted small">Email is the unique customer ID. Two customers can't share an email.</p>
+            <input type="hidden" name="id" />
+            <label>Email ID <span class="req">*</span><input type="email" name="email" required placeholder="customer@example.com" /></label>
+            <label>Customer name <span class="req">*</span><input type="text" name="name" required placeholder="Full name" /></label>
+            <label>Phone <span class="req">*</span><input type="tel" name="phone" required placeholder="10-digit mobile" /></label>
+            <label>Address<textarea name="address" rows="2" placeholder="House no., street, area"></textarea></label>
+            <label>Location / Area<input type="text" name="location" placeholder="e.g. Gandhi Nagar, or a Google Maps link" /></label>
+            <p class="form-error" id="customerError" role="alert"></p>
+            <div class="row-btns">
+              <button class="btn btn--dark" type="submit" id="customerSubmit">Add Customer</button>
+              <button class="btn btn--ghost" type="button" id="customerCancel" hidden>Cancel edit</button>
+            </div>
+          </form>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2>All Customers <span class="count" id="customerCount">0</span></h2>
+              <input type="search" id="customerSearch" class="search" placeholder="Search name, phone or email…" aria-label="Search customers" />
+            </div>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Name / Email</th><th>Phone</th><th>Address &amp; Location</th><th class="r">Actions</th></tr></thead>
+                <tbody id="customerBody"></tbody>
+              </table>
+            </div>
+            <div class="empty" id="customerEmpty" hidden><p>No customers match.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== CUSTOMER BILL / PROFILE ===== -->
+      <section class="view" id="view-report">
+        <div class="panel">
+          <div class="panel__head">
+            <div>
+              <h2>Customer Bill &amp; History</h2>
+              <p class="muted">Pick a customer and a date range to see the milk they took, the rate for each day and the total amount.</p>
+            </div>
+          </div>
+          <div class="report-filters">
+            <label>Customer
+              <input list="customerList" id="reportCustomer" placeholder="Type a name to search…" autocomplete="off" />
+              <datalist id="customerList"></datalist>
+            </label>
+            <label>From<input type="date" id="reportFrom" /></label>
+            <label>To<input type="date" id="reportTo" /></label>
+            <div class="quick-range">
+              <button class="chip" data-range="month">This month</button>
+              <button class="chip" data-range="last">Last month</button>
+              <button class="chip" data-range="next5">Next 5 days</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="reportOut" hidden>
+          <div class="profile panel">
+            <div class="profile__avatar" id="pAvatar">A</div>
+            <div class="profile__info">
+              <h3 id="pName"></h3>
+              <p class="muted" id="pMeta"></p>
+              <p class="muted small" id="pAddr"></p>
+            </div>
+            <button class="btn btn--ghost btn--sm" id="pEdit">Edit profile</button>
+          </div>
+
+          <div class="bill-summary">
+            <div class="stat"><small>Days delivered</small><b id="bDays">0</b></div>
+            <div class="stat"><small>½ L packets</small><b id="bHalf">0</b></div>
+            <div class="stat"><small>1 L packets</small><b id="bOne">0</b></div>
+            <div class="stat"><small>Total milk</small><b id="bLitres">0 L</b></div>
+            <div class="stat stat--green"><small>Total amount</small><b id="bAmount">₹0</b></div>
+          </div>
+
+          <div class="split split--report">
+            <div class="panel">
+              <div class="panel__head">
+                <h3>Day-wise details</h3>
+                <button class="btn btn--ghost btn--sm" id="printBill">🖨️ Print bill</button>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Date</th><th class="c">½ L</th><th class="c">1 L</th><th class="r">Litres</th><th class="r">Rate / L</th><th class="r">Amount</th></tr></thead>
+                  <tbody id="reportBody"></tbody>
+                  <tfoot><tr><td><b>Total</b></td><td class="c" id="rfHalf">0</td><td class="c" id="rfOne">0</td><td class="r" id="rfLitres">0 L</td><td></td><td class="r" id="rfAmount">₹0</td></tr></tfoot>
+                </table>
+              </div>
+            </div>
+
+            <form class="panel" id="bulkForm" novalidate>
+              <h3>Fill a date range</h3>
+              <p class="muted small">Enter the same quantity for several days at once, for example a regular customer for the next 5 days. Existing entries in the range are overwritten.</p>
+              <div class="two">
+                <label>From<input type="date" name="from" required /></label>
+                <label>To<input type="date" name="to" required /></label>
+              </div>
+              <div class="two">
+                <label>½ L packets / day
+                  <div class="stepper"><button type="button" data-step="-1">−</button><input type="number" name="half" min="0" value="0" inputmode="numeric" /><button type="button" data-step="1">+</button></div>
+                </label>
+                <label>1 L packets / day
+                  <div class="stepper"><button type="button" data-step="-1">−</button><input type="number" name="one" min="0" value="1" inputmode="numeric" /><button type="button" data-step="1">+</button></div>
+                </label>
+              </div>
+              <p class="bulk-preview" id="bulkPreview"></p>
+              <p class="form-error" id="bulkError" role="alert"></p>
+              <button class="btn btn--dark btn--block" type="submit">Save for these dates</button>
+            </form>
+          </div>
+        </div>
+        <div class="empty panel" id="reportEmpty"><p>Select a customer to see their bill.</p></div>
+      </section>
+
+      <!-- ===== PRICE ===== -->
+      <section class="view" id="view-price">
+        <div class="split">
+          <form class="panel" id="priceForm" novalidate>
+            <h2>Universal Milk Price</h2>
+            <p class="muted">One price per litre for all customers. A ½ L packet is charged at half the litre price.</p>
+            <div class="price-now">
+              <small>Current price</small>
+              <b id="priceNow">₹0 / litre</b>
+              <span id="priceNowHalf" class="muted small"></span>
+            </div>
+            <div class="two">
+              <label>New price per litre (₹)<input type="number" name="price" min="0" step="0.5" required placeholder="e.g. 72" /></label>
+              <label>Applies from<input type="date" name="from" required /></label>
+            </div>
+            <p class="muted small">Days before this date keep their old rate, so bills already raised don't change.</p>
+            <p class="form-error" id="priceError" role="alert"></p>
+            <button class="btn btn--dark btn--block" type="submit">Update price</button>
+          </form>
+
+          <div class="panel">
+            <h2>Price History</h2>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Effective from</th><th class="r">Price / litre</th><th class="r">½ L packet</th><th class="r"></th></tr></thead>
+                <tbody id="priceBody"></tbody>
+              </table>
+            </div>
+            <div class="danger-zone" id="demoTools">
+              <h3>Demo data</h3>
+              <p class="muted small">Data is currently saved only in this browser. Use these to set up or reset a demo.</p>
+              <div class="row-btns">
+                <button class="btn btn--ghost btn--sm" id="seedBtn">Load sample data</button>
+                <button class="btn btn--danger btn--sm" id="resetBtn">Clear all data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Supabase client (only used when SUPABASE_URL / KEY are set in admin.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="assets/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kanveraw Farms | Pure Farm-Fresh Milk, Curd, Ghee &amp; Paneer</title>
+  <meta name="description" content="Kanveraw Farms – farm-fresh, lab-tested cow and buffalo milk, curd, ghee and paneer delivered daily. FSSAI licensed. Order online through our app or at our farm outlet." />
+  <meta name="theme-color" content="#2B6E4D" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500..800,100,1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232B6E4D'/%3E%3Cpath d='M25 12h14v7l5 8v24a5 5 0 0 1-5 5H25a5 5 0 0 1-5-5V27l5-8z' fill='%23DFF76A'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+  <!-- ===== Reusable SVG illustrations ===== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- Milk bottle: label colour via --lbl, cap via --cap -->
+      <symbol id="i-bottle" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="154" rx="34" ry="5" fill="#000" opacity=".12"/>
+        <path d="M34 8h32v20l12 20v92a12 12 0 0 1-12 12H34a12 12 0 0 1-12-12V48l12-20z" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
+        <rect x="31" y="0" width="38" height="14" rx="4" style="fill:var(--cap,#2B6E4D)" stroke="#1F5139" stroke-width="3"/>
+        <path d="M22 70h56v46H22z" style="fill:var(--lbl,#DFF76A)" stroke="#1F5139" stroke-width="3"/>
+        <path d="M38 88c4-8 20-8 24 0s-4 14-12 14-16-6-12-14z" fill="#FFFFFF" stroke="#1F5139" stroke-width="2.5"/>
+        <path d="M30 40c6-3 10-3 14 0" stroke="#E9EEE7" stroke-width="4" stroke-linecap="round" fill="none"/>
+      </symbol>
+      <!-- Clay pot of curd -->
+      <symbol id="i-curd" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="152" rx="38" ry="6" fill="#000" opacity=".12"/>
+        <path d="M14 72h72c0 40-14 76-36 76S14 112 14 72z" fill="#C8684A" stroke="#1F5139" stroke-width="3"/>
+        <ellipse cx="50" cy="72" rx="38" ry="12" fill="#FFFDF5" stroke="#1F5139" stroke-width="3"/>
+        <path d="M24 104c16 6 36 6 52 0" stroke="#DFF76A" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M34 70c6-4 12 2 18-2s12 2 16-1" stroke="#E8E1CF" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </symbol>
+      <!-- Paneer block -->
+      <symbol id="i-paneer" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="146" rx="42" ry="6" fill="#000" opacity=".12"/>
+        <path d="M12 82l38-18 38 18v44l-38 18-38-18z" fill="#FFF8E6" stroke="#1F5139" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M12 82l38 18 38-18M50 100v44" fill="none" stroke="#1F5139" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M50 100l38-18v44l-38 18z" fill="#F3E7C6"/>
+        <path d="M50 100l38-18v44l-38 18z" fill="none" stroke="#1F5139" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="30" cy="112" r="3" fill="#E7D9B2"/><circle cx="66" cy="114" r="3" fill="#DCCB9D"/><circle cx="40" cy="80" r="2.5" fill="#E7D9B2"/>
+      </symbol>
+      <!-- Ghee jar -->
+      <symbol id="i-ghee" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="152" rx="36" ry="6" fill="#000" opacity=".12"/>
+        <rect x="26" y="36" width="48" height="16" rx="4" fill="#2B6E4D" stroke="#1F5139" stroke-width="3"/>
+        <path d="M22 54h56a6 6 0 0 1 6 6v78a10 10 0 0 1-10 10H26a10 10 0 0 1-10-10V60a6 6 0 0 1 6-6z" fill="#F4C34E" stroke="#1F5139" stroke-width="3"/>
+        <rect x="16" y="84" width="68" height="36" fill="#FFFDF5" stroke="#1F5139" stroke-width="3"/>
+        <text x="50" y="108" text-anchor="middle" font-family="Fraunces, serif" font-weight="800" font-size="15" fill="#2B6E4D">GHEE</text>
+        <path d="M26 66v12" stroke="#FFE7A3" stroke-width="4" stroke-linecap="round"/>
+      </symbol>
+      <!-- Butter -->
+      <symbol id="i-butter" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="136" rx="46" ry="10" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
+        <path d="M22 96c0-16 12-24 28-24s28 8 28 24v26c-8 8-48 8-56 0z" fill="#FFF3B8" stroke="#1F5139" stroke-width="3"/>
+        <path d="M30 92c6-8 16-10 22-8" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round"/>
+      </symbol>
+      <!-- Buttermilk glass -->
+      <symbol id="i-chaas" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="152" rx="28" ry="5" fill="#000" opacity=".12"/>
+        <path d="M24 40h52l-6 104a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6z" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
+        <path d="M27 62h46l-4.6 80a5 5 0 0 1-5 5H36.6a5 5 0 0 1-5-5z" fill="#F1F6E4"/>
+        <circle cx="42" cy="70" r="3" fill="#84C96A"/><circle cx="56" cy="76" r="2.5" fill="#84C96A"/><circle cx="48" cy="84" r="2" fill="#A68A5B"/>
+        <path d="M62 40l10-30" stroke="#D9384A" stroke-width="5" stroke-linecap="round"/>
+      </symbol>
+      <!-- Cow head (cute) -->
+      <symbol id="i-cow" viewBox="0 0 120 120">
+        <ellipse cx="20" cy="42" rx="16" ry="9" fill="#FFFFFF" stroke="#1F5139" stroke-width="3" transform="rotate(-20 20 42)"/>
+        <ellipse cx="100" cy="42" rx="16" ry="9" fill="#FFFFFF" stroke="#1F5139" stroke-width="3" transform="rotate(20 100 42)"/>
+        <path d="M38 22c-4-10-2-16 2-18M82 22c4-10 2-16-2-18" stroke="#1F5139" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <rect x="28" y="20" width="64" height="72" rx="30" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
+        <path d="M60 22c10 0 22 6 22 20-8 2-14-4-14-12-4 4-8 4-8-8z" fill="#1F5139"/>
+        <circle cx="47" cy="52" r="4.5" fill="#1F5139"/><circle cx="73" cy="52" r="4.5" fill="#1F5139"/>
+        <ellipse cx="60" cy="86" rx="28" ry="20" fill="#F7B6B6" stroke="#1F5139" stroke-width="3"/>
+        <ellipse cx="50" cy="86" rx="4" ry="5" fill="#1F5139"/><ellipse cx="70" cy="86" rx="4" ry="5" fill="#1F5139"/>
+      </symbol>
+      <!-- Hills divider -->
+      <symbol id="hills" viewBox="0 0 1440 220" preserveAspectRatio="none">
+        <path d="M0 120 C120 70 240 40 360 30 C420 24 470 60 540 90 C620 120 680 140 720 150 L720 220 L0 220Z" fill="#DFF76A"/>
+        <path d="M1000 140 C1100 120 1220 70 1320 60 C1380 54 1420 64 1440 70 L1440 220 L1000 220Z" fill="#DFF76A"/>
+        <path d="M380 150 C480 110 560 70 650 40 C700 24 740 30 780 50 C860 90 920 130 960 150 L960 220 L380 220Z" fill="#84C96A"/>
+        <path d="M0 110 C80 100 160 104 240 120 C340 140 420 160 500 172 C560 182 620 160 700 150 C800 140 880 150 960 158 C1040 166 1100 150 1180 120 C1280 84 1360 60 1440 50 L1440 220 L0 220Z" style="fill:var(--hill,#2B6E4D)"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ============ ANNOUNCEMENT MARQUEE ============ -->
+  <div class="announce" aria-label="Announcements">
+    <div class="marquee">
+      <div class="marquee__track">
+        <span>🥛 Fresh milk at your door by 8:00 AM</span><span>✦ FSSAI licensed dairy</span><span>✦ Skip any day in the app, no charge</span><span>✦ Bilona ghee now in stock</span><span>✦ Farm visits every Sunday</span>
+        <span aria-hidden="true">🥛 Fresh milk at your door by 8:00 AM</span><span aria-hidden="true">✦ FSSAI licensed dairy</span><span aria-hidden="true">✦ Skip any day in the app, no charge</span><span aria-hidden="true">✦ Bilona ghee now in stock</span><span aria-hidden="true">✦ Farm visits every Sunday</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ HEADER ============ -->
+  <header class="header" id="top">
+    <div class="header__bar">
+      <a href="#top" class="brand" aria-label="KanveRAW Farms home">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="#about">About</a>
+        <a href="#products">Products</a>
+        <a href="#quality">Quality</a>
+        <a href="#order">How to Order</a>
+        <a href="#app">App</a>
+        <a href="#licenses">Licences</a>
+        <a href="#contact">Contact</a>
+      </nav>
+
+      <div class="header__cta">
+        <a href="admin.html" class="admin-link" title="Admin login" aria-label="Admin login"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Admin</span></a>
+        <a href="#order" class="btn btn--dark btn--sm">Order Milk</a>
+        <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ============ HERO ============ -->
+    <section class="hero">
+      <div class="sticker sticker--spin hero__seal" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <path d="M100 6l14 12 18-6 8 17 19 2 1 19 16 9-6 18 11 15-13 14 3 19-18 6-5 18-19-1-11 16-16-10-17 7-9-17-19-3 2-19-15-12 9-17-8-17 15-12-2-19 19-3 9-17 17 7z" fill="#D9384A" stroke="#1F5139" stroke-width="4"/>
+          <defs><path id="seal-circle" d="M100 100 m-60 0 a60 60 0 1 1 120 0 a60 60 0 1 1 -120 0"/></defs>
+          <text font-family="DM Sans, sans-serif" font-weight="700" font-size="15" letter-spacing="3.5" fill="#FFF7EA"><textPath href="#seal-circle">100% PURE • FARM FRESH • 100% PURE • FARM FRESH •</textPath></text>
+          <path d="M100 82c-6-10-24-8-24 6 0 14 24 26 24 26s24-12 24-26c0-14-18-16-24-6z" fill="#DFF76A" stroke="#1F5139" stroke-width="3"/>
+        </svg>
+      </div>
+
+      <div class="sticker hero__vibes" aria-hidden="true">
+        <span>Since<br /><b>2015</b></span>
+      </div>
+
+      <div class="container hero__copy">
+        <span class="pill-tag">🌿 From our farm to your doorstep</span>
+        <h1>Pure Farm Milk,<br />Fresh Every Morning</h1>
+        <p class="lead">
+          We milk at dawn, chill within 30 minutes and test every batch in our farm lab.
+          Your milk reaches your door before breakfast. No water, no powder, no preservatives.
+        </p>
+        <div class="hero__actions">
+          <a href="#order" class="btn btn--lime">Start Daily Subscription</a>
+          <a href="#quality" class="btn btn--outline-light">See Quality Report</a>
+        </div>
+      </div>
+
+      <!-- product showcase -->
+      <div class="container showcase" aria-label="Our products">
+        <div class="show-card show-card--tilt-l" style="--bg:#E9F7D9">
+          <svg class="show-ico" style="--lbl:#DFF76A"><use href="#i-bottle"/></svg>
+          <b>Cow Milk</b><small>₹70 / L</small>
+        </div>
+        <div class="show-card" style="--bg:#FFF3D6">
+          <svg class="show-ico"><use href="#i-ghee"/></svg>
+          <b>Bilona Ghee</b><small>₹1,600 / L</small>
+        </div>
+        <div class="show-card show-card--big" style="--bg:#F7F5EC">
+          <svg class="show-cow"><use href="#i-cow"/></svg>
+          <svg class="show-ico" style="--lbl:#84C96A;--cap:#D9384A"><use href="#i-bottle"/></svg>
+          <b>A2 Desi Gir Milk</b><small>Our premium pick</small>
+        </div>
+        <div class="show-card" style="--bg:#FBE6DF">
+          <svg class="show-ico"><use href="#i-curd"/></svg>
+          <b>Fresh Curd</b><small>₹45 / 500 g</small>
+        </div>
+        <div class="show-card show-card--tilt-r" style="--bg:#FFF8E6">
+          <svg class="show-ico"><use href="#i-paneer"/></svg>
+          <b>Malai Paneer</b><small>₹420 / kg</small>
+        </div>
+      </div>
+
+      <svg class="hills" style="--hill:#F7F5EC" aria-hidden="true"><use href="#hills"/></svg>
+    </section>
+
+    <!-- ============ TRUST ICONS ============ -->
+    <section class="trust">
+      <div class="container trust__grid">
+        <div class="trust-item">
+          <span class="circle-ico circle-ico--solid">
+            <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+          </span>
+          <h3>FSSAI Licensed</h3>
+          <p>Licence No. 1XXXXXXXXXXXXX. Registered food business, inspected regularly.</p>
+        </div>
+        <div class="trust-item">
+          <span class="circle-ico">
+            <svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/></svg>
+          </span>
+          <h3>Lab-Tested Daily</h3>
+          <p>Fat, SNF and adulteration tests on every batch, plus a monthly NABL lab report.</p>
+        </div>
+        <div class="trust-item">
+          <span class="circle-ico">
+            <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-6 7 6v11"/><path d="M9 21v-6h6v6"/></svg>
+          </span>
+          <h3>Trade Licence</h3>
+          <p>Municipal trade licence TL/XXXX/2026, GST registered and fully compliant.</p>
+        </div>
+        <div class="trust-item">
+          <span class="circle-ico">
+            <svg viewBox="0 0 24 24"><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>
+          </span>
+          <h3>Nothing Added</h3>
+          <p>No water, milk powder, preservatives or hormone injections.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ABOUT ============ -->
+    <section class="section" id="about">
+      <div class="container about">
+        <div class="about__visual">
+          <div class="about__blob">
+            <svg class="about__cow" aria-hidden="true"><use href="#i-cow"/></svg>
+            <div class="sticker sticker--lime about__badge"><b>120+</b><span>happy cows &amp; buffaloes</span></div>
+          </div>
+          <div class="stat-row">
+            <div class="stat"><strong>800 L</strong><span>milk every day</span></div>
+            <div class="stat"><strong>15</strong><span>acres of own fodder</span></div>
+            <div class="stat"><strong>2,000+</strong><span>families served</span></div>
+          </div>
+        </div>
+        <div class="about__copy">
+          <span class="kicker">About Kanveraw Farms</span>
+          <h2>A family farm that treats milk <em>the way it should be.</em></h2>
+          <p>
+            Kanveraw Farms began with a few cows and one simple promise: give families the same milk we give our own children.
+            Today we care for Gir, Sahiwal and HF cross cows and Murrah buffaloes on our own land. They eat green fodder grown on
+            the farm, drink clean water and are checked regularly by our veterinarian.
+          </p>
+          <p>
+            Every litre is machine-milked in a hygienic parlour, chilled in a Bulk Milk Cooler, tested in our lab and packed the same day.
+            <b>We never buy milk from outside</b>, so we know where every drop comes from.
+          </p>
+          <ul class="checklist">
+            <li>Own herd, never mixed with outside milk</li>
+            <li>Veterinary check-ups and vaccination records kept</li>
+            <li>Animals on antibiotics are kept out of the milk supply</li>
+            <li>Visitors are welcome. See the farm for yourself.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRODUCTS ============ -->
+    <section class="section section--white" id="products">
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker">Find your favourite</span>
+          <h2>Fresh From the Farm, <em>Made the Traditional Way</em></h2>
+          <p>Everything is made from our own milk, in small batches, on the day it is delivered.</p>
+        </div>
+
+        <div class="filter" role="tablist" aria-label="Filter products">
+          <button class="filter__btn is-active" data-filter="all" role="tab" aria-selected="true">All</button>
+          <button class="filter__btn" data-filter="milk" role="tab" aria-selected="false">Milk</button>
+          <button class="filter__btn" data-filter="dairy" role="tab" aria-selected="false">Curd &amp; Paneer</button>
+          <button class="filter__btn" data-filter="fat" role="tab" aria-selected="false">Ghee &amp; Butter</button>
+        </div>
+
+        <div class="products" id="productGrid">
+          <article class="product" data-cat="milk">
+            <div class="product__media" style="--bg:#E9F7D9"><span class="tag tag--red">Best seller</span><svg style="--lbl:#DFF76A"><use href="#i-bottle"/></svg></div>
+            <div class="product__body">
+              <h3>Cow Milk</h3>
+              <p>Fresh, unadulterated milk from our own cows. Light and easy to digest.</p>
+              <div class="chips"><span>Fat 3.8–4.5%</span><span>SNF 8.5%+</span></div>
+              <div class="product__foot"><span class="price">₹70<small>/litre</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Cow Milk">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="milk">
+            <div class="product__media" style="--bg:#E3F0F7"><svg style="--lbl:#BFE0F2;--cap:#1F5139"><use href="#i-bottle"/></svg></div>
+            <div class="product__body">
+              <h3>Buffalo Milk</h3>
+              <p>Rich, creamy milk from Murrah buffaloes. Good for tea, sweets and thick curd.</p>
+              <div class="chips"><span>Fat 6.0–7.5%</span><span>SNF 9.0%+</span></div>
+              <div class="product__foot"><span class="price">₹85<small>/litre</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Buffalo Milk">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="milk">
+            <div class="product__media" style="--bg:#FFF3D6"><span class="tag">Premium</span><svg style="--lbl:#84C96A;--cap:#D9384A"><use href="#i-bottle"/></svg></div>
+            <div class="product__body">
+              <h3>A2 Desi Gir Milk</h3>
+              <p>Milk from indigenous Gir cows with A2 beta-casein. A traditional choice for children and elders.</p>
+              <div class="chips"><span>Fat 4.0–5.0%</span><span>A2 protein</span></div>
+              <div class="product__foot"><span class="price">₹110<small>/litre</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="A2 Desi Gir Cow Milk">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="dairy">
+            <div class="product__media" style="--bg:#FBE6DF"><svg><use href="#i-curd"/></svg></div>
+            <div class="product__body">
+              <h3>Fresh Curd (Dahi)</h3>
+              <p>Thick, set curd made overnight from whole milk with natural cultures.</p>
+              <div class="chips"><span>500 g · 1 kg</span><span>3 days chilled</span></div>
+              <div class="product__foot"><span class="price">₹45<small>/500 g</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Fresh Curd">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="dairy">
+            <div class="product__media" style="--bg:#FFF8E6"><span class="tag tag--red">Fresh daily</span><svg><use href="#i-paneer"/></svg></div>
+            <div class="product__body">
+              <h3>Malai Paneer</h3>
+              <p>Soft paneer made every morning from full-cream milk. No starch, no fillers.</p>
+              <div class="chips"><span>200 g · 500 g · 1 kg</span></div>
+              <div class="product__foot"><span class="price">₹420<small>/kg</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Malai Paneer">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="fat">
+            <div class="product__media" style="--bg:#FFF0C7"><span class="tag">Bilona method</span><svg><use href="#i-ghee"/></svg></div>
+            <div class="product__body">
+              <h3>Desi Cow Ghee</h3>
+              <p>Curd is hand-churned into butter, then slow-cooked into golden, grainy ghee.</p>
+              <div class="chips"><span>250 ml · 500 ml · 1 L</span></div>
+              <div class="product__foot"><span class="price">₹1,600<small>/litre</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Desi Cow Ghee">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="fat">
+            <div class="product__media" style="--bg:#FFFBDF"><svg><use href="#i-butter"/></svg></div>
+            <div class="product__body">
+              <h3>White Butter</h3>
+              <p>Unsalted, hand-churned white butter, the way it was made at home.</p>
+              <div class="chips"><span>250 g · 500 g</span><span>No salt</span></div>
+              <div class="product__foot"><span class="price">₹300<small>/500 g</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="White Butter">Order</a></div>
+            </div>
+          </article>
+
+          <article class="product" data-cat="dairy">
+            <div class="product__media" style="--bg:#E9F7D9"><svg><use href="#i-chaas"/></svg></div>
+            <div class="product__body">
+              <h3>Buttermilk (Chaas)</h3>
+              <p>Light, spiced buttermilk with roasted cumin and curry leaves. Cooling on summer days.</p>
+              <div class="chips"><span>500 ml · 1 L</span></div>
+              <div class="product__foot"><span class="price">₹20<small>/500 ml</small></span><a href="#order" class="btn btn--lime btn--xs" data-product="Buttermilk">Order</a></div>
+            </div>
+          </article>
+        </div>
+        <p class="note">Prices are indicative and may change with the season. Current prices are always shown in the app and at our outlet.</p>
+      </div>
+    </section>
+
+    <!-- ============ BIG NUMBER / PURITY ============ -->
+    <section class="bignum">
+      <svg class="hills hills--top" style="--hill:#2B6E4D" aria-hidden="true"><use href="#hills"/></svg>
+      <div class="container">
+        <div class="bignum__num" aria-hidden="true">100%</div>
+        <div class="bignum__row">
+          <h2>Pure Milk.<br />Nothing Added.</h2>
+          <p>Every drop comes from our own herd and is tested before it leaves the farm. If an independent lab ever finds our milk adulterated, that month's bill is free. That's our promise.</p>
+        </div>
+      </div>
+      <div class="chip-marquee" aria-label="Tests done on every batch">
+        <div class="chip-marquee__track">
+          <span class="chip">🧪 Fat % test</span><span class="chip">💧 Added water: Nil</span><span class="chip">🧫 Urea negative</span><span class="chip">🧼 Detergent negative</span><span class="chip">🌾 Starch negative</span><span class="chip">💊 Antibiotic residue negative</span><span class="chip">⏱️ MBRT freshness</span><span class="chip">❄️ Chilled to 4°C</span>
+          <span class="chip" aria-hidden="true">🧪 Fat % test</span><span class="chip" aria-hidden="true">💧 Added water: Nil</span><span class="chip" aria-hidden="true">🧫 Urea negative</span><span class="chip" aria-hidden="true">🧼 Detergent negative</span><span class="chip" aria-hidden="true">🌾 Starch negative</span><span class="chip" aria-hidden="true">💊 Antibiotic residue negative</span><span class="chip" aria-hidden="true">⏱️ MBRT freshness</span><span class="chip" aria-hidden="true">❄️ Chilled to 4°C</span>
+        </div>
+      </div>
+      <div class="chip-marquee chip-marquee--rev" aria-hidden="true">
+        <div class="chip-marquee__track">
+          <span class="chip">🐄 Own herd only</span><span class="chip">🚫 No milk powder</span><span class="chip">🚫 No preservatives</span><span class="chip">🚫 No oxytocin</span><span class="chip">🌿 Farm-grown fodder</span><span class="chip">🩺 Vet checked monthly</span><span class="chip">📦 Batch-coded packs</span><span class="chip">🏅 NABL lab tested</span>
+          <span class="chip">🐄 Own herd only</span><span class="chip">🚫 No milk powder</span><span class="chip">🚫 No preservatives</span><span class="chip">🚫 No oxytocin</span><span class="chip">🌿 Farm-grown fodder</span><span class="chip">🩺 Vet checked monthly</span><span class="chip">📦 Batch-coded packs</span><span class="chip">🏅 NABL lab tested</span>
+        </div>
+      </div>
+      <div class="torn torn--bottom" aria-hidden="true"></div>
+    </section>
+
+    <!-- ============ QUALITY ============ -->
+    <section class="section" id="quality">
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker">Milk quality &amp; quantity</span>
+          <h2>Tested Every Day. <em>Shared Openly.</em></h2>
+          <p>Every batch is tested in our farm lab before it leaves the gate. These are the standards we hold ourselves to.</p>
+        </div>
+
+        <div class="quality">
+          <div class="card quality__table">
+            <div class="card__head">
+              <h3>Today's quality report</h3>
+              <span class="live"><i></i> Live · <span id="todayDate">Today</span></span>
+            </div>
+            <div class="table-wrap">
+              <table class="qtable">
+                <thead>
+                  <tr><th>Parameter</th><th>Cow</th><th>Buffalo</th><th>FSSAI min.</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Fat %</td><td><b>4.3</b></td><td><b>6.8</b></td><td>3.2 / 5.0</td></tr>
+                  <tr><td>SNF %</td><td><b>8.7</b></td><td><b>9.2</b></td><td>8.3 / 9.0</td></tr>
+                  <tr><td>Added water</td><td><span class="ok">Nil</span></td><td><span class="ok">Nil</span></td><td>Not allowed</td></tr>
+                  <tr><td>Urea / Detergent</td><td><span class="ok">Negative</span></td><td><span class="ok">Negative</span></td><td>Not allowed</td></tr>
+                  <tr><td>Starch / Sugar</td><td><span class="ok">Negative</span></td><td><span class="ok">Negative</span></td><td>Not allowed</td></tr>
+                  <tr><td>Antibiotic residue</td><td><span class="ok">Negative</span></td><td><span class="ok">Negative</span></td><td>Not allowed</td></tr>
+                  <tr><td>MBRT (freshness)</td><td><span class="ok">&gt; 5 hrs</span></td><td><span class="ok">&gt; 5 hrs</span></td><td>Higher = fresher</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small">FSSAI minimums are shown as cow / buffalo. The full daily report is also available in the app.</p>
+          </div>
+
+          <div class="quality__side">
+            <div class="card card--green qty">
+              <h3>Daily quantity</h3>
+              <div class="bar"><span>Cow milk</span><div class="bar__track"><div class="bar__fill" style="--w:62%"></div></div><b>500 L</b></div>
+              <div class="bar"><span>Buffalo milk</span><div class="bar__track"><div class="bar__fill" style="--w:30%"></div></div><b>240 L</b></div>
+              <div class="bar"><span>A2 Gir milk</span><div class="bar__track"><div class="bar__fill" style="--w:8%"></div></div><b>60 L</b></div>
+              <p class="small">About 800 litres a day. We take only as many subscribers as our herd can supply, so we never need to buy milk from outside.</p>
+            </div>
+            <div class="card card--lime">
+              <h3>Our purity promise</h3>
+              <ul class="checklist">
+                <li>No water, milk powder or preservatives</li>
+                <li>No hormone (oxytocin) injections</li>
+                <li>Third-party NABL lab test every month</li>
+                <li>Test our milk at any lab. If it fails, that month is free.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="process__title">From the Farm to Your Door</h3>
+        <ol class="process">
+          <li><span class="step">01</span><strong>Milking</strong><p>Hygienic machine milking at 4:00 AM, with udders cleaned and sanitised.</p></li>
+          <li><span class="step">02</span><strong>Chilling</strong><p>Chilled to 4°C in a Bulk Milk Cooler within 30 minutes.</p></li>
+          <li><span class="step">03</span><strong>Testing</strong><p>Fat, SNF and adulteration tests on every batch.</p></li>
+          <li><span class="step">04</span><strong>Packing</strong><p>Sealed in food-grade bottles and pouches. Every pack is batch-coded.</p></li>
+          <li><span class="step">05</span><strong>Delivery</strong><p>Kept cold on the way to your door by 8:00 AM.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============ HOW TO ORDER ============ -->
+    <section class="section section--lime" id="order">
+      <div class="torn torn--top" aria-hidden="true"></div>
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker kicker--dark">How to order</span>
+          <h2>Order Online or <em>at Our Farm Outlet</em></h2>
+          <p>Choose what suits you: a daily subscription through the app, a quick order on WhatsApp, or a visit to our outlet.</p>
+        </div>
+
+        <div class="order-ways">
+          <div class="way">
+            <span class="circle-ico circle-ico--solid">
+              <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            </span>
+            <h3>Online: App &amp; Website</h3>
+            <ol class="mini-steps">
+              <li>Download the <b>Kanveraw Farms</b> app or call us to register</li>
+              <li>Choose your milk, the daily quantity and a morning or evening slot</li>
+              <li>Pay as you go, prepay monthly, or take <b>monthly credit</b></li>
+              <li>Track every delivery live in the app</li>
+            </ol>
+            <a href="#app" class="link-arrow">See app features →</a>
+          </div>
+
+          <div class="way">
+            <span class="circle-ico">
+              <svg viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18"/><path d="M9 20v-6h6v6"/></svg>
+            </span>
+            <h3>Offline: Farm Outlet (POS)</h3>
+            <ol class="mini-steps">
+              <li>Visit our outlet, open every day from 6 AM to 9 PM</li>
+              <li>Buy milk, curd, paneer and ghee over the counter</li>
+              <li>Pay by UPI, card or cash, billed on our POS</li>
+              <li>Registered customers' purchases appear in their app automatically</li>
+            </ol>
+            <a href="#location" class="link-arrow">Get directions →</a>
+          </div>
+
+          <div class="way">
+            <span class="circle-ico">
+              <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.4A9 9 0 1 1 21 12z"/><path d="M9 10h6M9 14h4"/></svg>
+            </span>
+            <h3>WhatsApp / Phone</h3>
+            <ol class="mini-steps">
+              <li>Message or call <b>+91 90000 00000</b></li>
+              <li>Tell us the product, the quantity and your address</li>
+              <li>We confirm your order and delivery slot</li>
+              <li>Pay on delivery or add it to your monthly credit</li>
+            </ol>
+            <a href="https://wa.me/919000000000" target="_blank" rel="noopener" class="link-arrow">Chat on WhatsApp →</a>
+          </div>
+        </div>
+
+        <!-- Quick order form -->
+        <div class="quick-order">
+          <div class="quick-order__copy">
+            <h3>Quick Order Request</h3>
+            <p>Fill this in and we'll open WhatsApp with your order ready to send. Our team confirms within 30 minutes (7 AM to 9 PM).</p>
+            <div class="pay-modes">
+              <span>UPI</span><span>Card</span><span>Cash</span><span>Monthly Credit</span>
+            </div>
+            <svg class="quick-order__art" style="--lbl:#DFF76A" aria-hidden="true"><use href="#i-bottle"/></svg>
+          </div>
+          <form class="form" id="orderForm" novalidate>
+            <div class="form__row">
+              <label>Your name<input type="text" name="name" required placeholder="e.g. Priya Sharma" /></label>
+              <label>Phone<input type="tel" name="phone" required placeholder="10-digit mobile" /></label>
+            </div>
+            <div class="form__row">
+              <label>Product
+                <select name="product" id="orderProduct">
+                  <option>Cow Milk</option><option>Buffalo Milk</option><option>A2 Desi Gir Cow Milk</option>
+                  <option>Fresh Curd</option><option>Malai Paneer</option><option>Desi Cow Ghee</option>
+                  <option>White Butter</option><option>Buttermilk</option>
+                </select>
+              </label>
+              <label>Quantity<input type="text" name="qty" placeholder="e.g. 1 L daily" /></label>
+            </div>
+            <div class="form__row">
+              <label>Order type
+                <select name="type"><option>Daily subscription</option><option>One-time order</option></select>
+              </label>
+              <label>Delivery slot
+                <select name="slot"><option>Morning (5:30–8:00 AM)</option><option>Evening (5:00–7:00 PM)</option></select>
+              </label>
+            </div>
+            <label>Delivery address<textarea name="address" rows="2" placeholder="House no., street, area, landmark"></textarea></label>
+            <p class="form__error" id="orderError" role="alert"></p>
+            <button type="submit" class="btn btn--dark btn--block">Send Order on WhatsApp</button>
+          </form>
+        </div>
+      </div>
+      <svg class="hills" style="--hill:#2B6E4D" aria-hidden="true"><use href="#hills"/></svg>
+    </section>
+
+    <!-- ============ APP ============ -->
+    <section class="section app-section" id="app">
+      <div class="container app">
+        <div class="app__copy">
+          <span class="kicker kicker--lime">The Kanveraw Farms app</span>
+          <h2>Your Daily Milk, <em>In Your Control.</em></h2>
+          <p class="app__lead">Every delivery, every payment and every skipped day in one place. No paper diary and nothing to remember.</p>
+
+          <div class="features">
+            <div class="feature">
+              <span class="feature__ico">📒</span>
+              <div><h4>Credit (khata) tracked daily</h4><p>On monthly credit? Each delivery is added to your ledger the moment it reaches your door. Check your balance any time.</p></div>
+            </div>
+            <div class="feature">
+              <span class="feature__ico">⏸️</span>
+              <div><h4>Skip a day with one tap</h4><p>Don't need milk tomorrow? Tap <b>Skip</b> before 9 PM. You won't get a delivery or a charge for that day.</p></div>
+            </div>
+            <div class="feature">
+              <span class="feature__ico">🏖️</span>
+              <div><h4>Vacation mode</h4><p>Pause deliveries for a date range. They resume automatically when you're back.</p></div>
+            </div>
+            <div class="feature">
+              <span class="feature__ico">🔔</span>
+              <div><h4>Delivery updates</h4><p>Get a notification when milk is delivered, plus daily quality reports and your monthly bill.</p></div>
+            </div>
+            <div class="feature">
+              <span class="feature__ico">➕</span>
+              <div><h4>Change quantity or add items</h4><p>Guests coming? Add extra milk, paneer or curd to tomorrow's delivery.</p></div>
+            </div>
+            <div class="feature">
+              <span class="feature__ico">🧾</span>
+              <div><h4>Monthly bill &amp; UPI payment</h4><p>See an itemised monthly bill, with outlet (POS) purchases included, and pay by UPI in the app.</p></div>
+            </div>
+          </div>
+
+          <div class="store-btns">
+            <a href="#" class="store-btn" aria-label="Get it on Google Play"><span>▶</span><div><small>GET IT ON</small>Google Play</div></a>
+            <a href="#" class="store-btn" aria-label="Download on the App Store"><span></span><div><small>Download on the</small>App Store</div></a>
+          </div>
+          <p class="small app__soon">✦ Launching soon on Android &amp; iOS</p>
+        </div>
+
+        <!-- Interactive phone demo -->
+        <div class="phone-wrap">
+          <div class="sticker sticker--lime phone-sticker" aria-hidden="true">Try<br />me!</div>
+          <div class="phone" aria-label="App preview (interactive demo)">
+            <div class="phone__notch"></div>
+            <div class="phone__screen">
+              <div class="ph-head">
+                <div><small>Good morning,</small><strong>Priya 👋</strong></div>
+                <span class="ph-avatar">P</span>
+              </div>
+
+              <div class="ph-tabs" role="tablist">
+                <button class="ph-tab is-active" data-tab="today">Today</button>
+                <button class="ph-tab" data-tab="ledger">Ledger</button>
+                <button class="ph-tab" data-tab="pause">Skip Days</button>
+              </div>
+
+              <div class="ph-panel is-active" data-panel="today">
+                <div class="ph-card ph-card--green">
+                  <small>Today's delivery</small>
+                  <div class="ph-row"><strong>Cow Milk · 1 L</strong><span class="ph-pill">✓ Delivered</span></div>
+                  <small>Delivered at 6:42 AM by Ramesh</small>
+                </div>
+                <div class="ph-card">
+                  <small>Tomorrow</small>
+                  <div class="ph-row"><strong id="tmrwText">Cow Milk · 1 L</strong><button class="ph-btn" id="skipTmrw">Skip</button></div>
+                  <small id="tmrwHint">Skip before 9:00 PM tonight</small>
+                </div>
+                <div class="ph-card">
+                  <small>Credit balance (this month)</small>
+                  <div class="ph-row"><strong class="ph-big">₹<span id="balToday">0</span></strong><span class="ph-muted" id="balDays"></span></div>
+                  <div class="ph-progress"><div id="balBar"></div></div>
+                </div>
+              </div>
+
+              <div class="ph-panel" data-panel="ledger">
+                <div class="ph-ledger" id="ledgerList"></div>
+                <div class="ph-total"><span>Month total</span><strong>₹<span id="ledgerTotal">0</span></strong></div>
+                <button class="ph-btn ph-btn--block">Pay via UPI</button>
+              </div>
+
+              <div class="ph-panel" data-panel="pause">
+                <small class="ph-muted">Tap a day to skip or resume delivery</small>
+                <div class="ph-cal" id="phCal"></div>
+                <div class="ph-legend"><span><i class="lg lg--on"></i>Delivery</span><span><i class="lg lg--off"></i>Skipped</span></div>
+                <p class="ph-note" id="pauseNote">No days skipped this week.</p>
+              </div>
+            </div>
+          </div>
+          <p class="phone-caption">Interactive preview. Try the tabs.</p>
+        </div>
+      </div>
+      <div class="torn torn--bottom torn--cream" aria-hidden="true"></div>
+    </section>
+
+    <!-- ============ STEPS MARQUEE ============ -->
+    <div class="steps-band" aria-hidden="true">
+      <div class="marquee">
+        <div class="marquee__track">
+          <span>➜ <b>Start in 4 simple steps</b></span><span>01. Register on the app</span><span>02. Pick milk &amp; quantity</span><span>03. Choose a delivery slot</span><span>04. Enjoy fresh milk daily</span>
+          <span>➜ <b>Start in 4 simple steps</b></span><span>01. Register on the app</span><span>02. Pick milk &amp; quantity</span><span>03. Choose a delivery slot</span><span>04. Enjoy fresh milk daily</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ LICENSES ============ -->
+    <section class="section" id="licenses">
+      <div class="container">
+        <div class="section__head">
+          <span class="kicker">Licences &amp; registrations</span>
+          <h2>Fully Licensed, <em>Fully Transparent</em></h2>
+          <p>Our certificates are on display at the farm outlet. You can verify each one on the official government portals.</p>
+        </div>
+        <div class="licenses">
+          <div class="license">
+            <div class="license__seal">FSSAI</div>
+            <h3>Food Safety Licence</h3>
+            <dl>
+              <div><dt>Licence No.</dt><dd>1XXXXXXXXXXXXX</dd></div>
+              <div><dt>Category</dt><dd>Dairy – Manufacturer</dd></div>
+              <div><dt>Valid until</dt><dd>DD/MM/YYYY</dd></div>
+            </dl>
+            <a href="https://foscos.fssai.gov.in/" target="_blank" rel="noopener" class="link-arrow">Verify on FoSCoS →</a>
+          </div>
+          <div class="license">
+            <div class="license__seal license__seal--red">TL</div>
+            <h3>Trade Licence</h3>
+            <dl>
+              <div><dt>Licence No.</dt><dd>TL/XXXX/2026</dd></div>
+              <div><dt>Issued by</dt><dd>Municipal Corporation</dd></div>
+              <div><dt>Valid until</dt><dd>DD/MM/YYYY</dd></div>
+            </dl>
+            <span class="muted small">Copy available on request</span>
+          </div>
+          <div class="license">
+            <div class="license__seal license__seal--lime">GST</div>
+            <h3>GST Registration</h3>
+            <dl>
+              <div><dt>GSTIN</dt><dd>XXAAAAA0000A1Z5</dd></div>
+              <div><dt>Business</dt><dd>Kanveraw Farms</dd></div>
+              <div><dt>Status</dt><dd>Active</dd></div>
+            </dl>
+            <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener" class="link-arrow">Verify on GST portal →</a>
+          </div>
+          <div class="license">
+            <div class="license__seal license__seal--leaf">VET</div>
+            <h3>Animal Health</h3>
+            <dl>
+              <div><dt>Vet partner</dt><dd>Dr. [Name], B.V.Sc.</dd></div>
+              <div><dt>Check-ups</dt><dd>Monthly</dd></div>
+              <div><dt>Vaccination</dt><dd>FMD, HS, BQ</dd></div>
+            </dl>
+            <span class="muted small">Records available at the farm</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOCATION ============ -->
+    <section class="section section--white" id="location">
+      <div class="container location">
+        <div class="location__copy">
+          <span class="kicker">Visit the farm</span>
+          <h2>Come See Where <em>Your Milk Comes From</em></h2>
+          <p>Farm visits are open every Sunday from 7 to 10 AM. Watch the milking, meet the herd and taste fresh milk straight from the chiller.</p>
+          <div class="info-list">
+            <div><span>📍</span><p><b>Kanveraw Farms</b><br />Survey No. XX, [Village], [Mandal / Taluk],<br />[District], [State] – XXXXXX</p></div>
+            <div><span>🏪</span><p><b>Farm Outlet (POS)</b><br />Open daily · 6:00 AM – 9:00 PM</p></div>
+            <div><span>🚚</span><p><b>Delivery area</b><br />Within 15 km of the farm. Call us to check your area.</p></div>
+          </div>
+          <a href="https://maps.google.com/?q=Kanveraw+Farms" target="_blank" rel="noopener" class="btn btn--dark">Open in Google Maps</a>
+        </div>
+        <div class="map">
+          <iframe title="Kanveraw Farms location map" src="https://www.google.com/maps?q=Kanveraw+Farms&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section class="section" id="faq">
+      <div class="container faq">
+        <div class="section__head">
+          <span class="kicker">FAQs</span>
+          <h2>Questions <em>Customers Ask Us</em></h2>
+        </div>
+        <div class="faq__list">
+          <details open>
+            <summary>How do I skip milk for a day?</summary>
+            <p>Open the Kanveraw app, go to <b>Skip Days</b> and tap the date. Do it before 9:00 PM the night before. You won't be charged for skipped days. You can also call or WhatsApp us.</p>
+          </details>
+          <details>
+            <summary>How does monthly credit work?</summary>
+            <p>Registered customers can take milk on credit. Each delivery is recorded in your app ledger as soon as it is delivered, so you always know your balance. The bill is generated on the 1st of every month and can be paid by UPI, card or cash within 7 days.</p>
+          </details>
+          <details>
+            <summary>Will my outlet purchases appear in the app?</summary>
+            <p>Yes. When you give your registered mobile number at the outlet counter, the POS adds the purchase to your account, whether you paid or added it to credit.</p>
+          </details>
+          <details>
+            <summary>Is the milk pasteurised or raw?</summary>
+            <p>We offer fresh chilled milk, which we recommend boiling before use, and pasteurised milk on request. Both come from our own herd and are tested every day.</p>
+          </details>
+          <details>
+            <summary>What if I am not satisfied with the quality?</summary>
+            <p>Tell us the same day through the app or on WhatsApp. We will replace the product or credit your account, no questions asked.</p>
+          </details>
+          <details>
+            <summary>How is the milk delivered?</summary>
+            <p>In sealed food-grade bottles or pouches. Glass bottles are collected the next day and sterilised before they are reused.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CONTACT ============ -->
+    <section class="section section--white" id="contact">
+      <div class="container contact">
+        <div class="contact__copy">
+          <span class="kicker">Contact us</span>
+          <h2>We'd Love to <em>Hear From You</em></h2>
+          <p>Questions about a subscription, a bulk order for a function, or a farm visit? Get in touch.</p>
+          <div class="contact-cards">
+            <a class="c-card" href="tel:+919000000000"><span>📞</span><div><small>Call us</small><b>+91 90000 00000</b></div></a>
+            <a class="c-card" href="https://wa.me/919000000000" target="_blank" rel="noopener"><span>💬</span><div><small>WhatsApp</small><b>+91 90000 00000</b></div></a>
+            <a class="c-card" href="mailto:hello@kanverawfarms.com"><span>✉️</span><div><small>Email</small><b>hello@kanverawfarms.com</b></div></a>
+            <div class="c-card"><span>⏰</span><div><small>Support hours</small><b>7 AM – 9 PM, all days</b></div></div>
+          </div>
+        </div>
+        <form class="form form--card" id="contactForm" novalidate>
+          <h3>Send Us a Message</h3>
+          <label>Name<input type="text" name="name" required placeholder="Your name" /></label>
+          <label>Phone or email<input type="text" name="contact" required placeholder="How should we reach you?" /></label>
+          <label>Subject
+            <select name="subject"><option>New subscription</option><option>Bulk / function order</option><option>Farm visit</option><option>Feedback</option><option>Other</option></select>
+          </label>
+          <label>Message<textarea name="message" rows="4" placeholder="How can we help?"></textarea></label>
+          <p class="form__error" id="contactError" role="alert"></p>
+          <button class="btn btn--dark btn--block" type="submit">Send Message</button>
+          <p class="form__success" id="contactSuccess" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="footer">
+    <svg class="hills hills--footer" style="--hill:#2B6E4D" aria-hidden="true"><use href="#hills"/></svg>
+    <div class="footer__body">
+      <div class="container footer__grid">
+        <div>
+          <a href="#top" class="brand brand--light">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+          <p class="footer__about">Farm-fresh milk and dairy products from our own herd, tested every day and delivered to your door.</p>
+          <a href="#order" class="btn btn--lime btn--sm">Order Now</a>
+        </div>
+        <div>
+          <h4>Products</h4>
+          <ul><li>Cow &amp; Buffalo Milk</li><li>A2 Gir Cow Milk</li><li>Curd &amp; Buttermilk</li><li>Malai Paneer</li><li>Bilona Ghee &amp; Butter</li></ul>
+        </div>
+        <div>
+          <h4>Quick links</h4>
+          <ul><li><a href="#quality">Quality reports</a></li><li><a href="#order">How to order</a></li><li><a href="#app">Our app</a></li><li><a href="#licenses">Licences</a></li><li><a href="#faq">FAQs</a></li></ul>
+        </div>
+        <div>
+          <h4>Reach us</h4>
+          <ul>
+            <li><a href="tel:+919000000000">+91 90000 00000</a></li>
+            <li><a href="mailto:hello@kanverawfarms.com">hello@kanverawfarms.com</a></li>
+            <li>[Village], [District], [State]</li>
+            <li>Outlet: 6 AM – 9 PM daily</li>
+          </ul>
+        </div>
+      </div>
+      <div class="container footer__bottom">
+        <span>© <span id="year">2026</span> Kanveraw Farms. All rights reserved. · <a href="admin.html" class="footer__admin">🔒 Admin Login</a></span>
+        <span>FSSAI Lic. No. 1XXXXXXXXXXXXX · GSTIN XXAAAAA0000A1Z5</span>
+      </div>
+    </div>
+  </footer>
+
+  <a href="https://wa.me/919000000000" class="wa-float" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
+    <svg viewBox="0 0 32 32" width="28" height="28" fill="#fff"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.7c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.7 10.7 0 1 1 16 26.7zm5.9-8c-.3-.2-1.9-1-2.2-1s-.5-.2-.7.1-.8 1-1 1.2-.4.2-.7.1a8.8 8.8 0 0 1-4.4-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.7 3.7 0 0 0-1.1 2.7 6.5 6.5 0 0 0 1.3 3.4 14.8 14.8 0 0 0 5.7 5c2.1.9 2.9 1 4 .8a3.4 3.4 0 0 0 2.2-1.6 2.8 2.8 0 0 0 .2-1.6c-.1-.2-.3-.3-.6-.4z"/></svg>
+  </a>
+  <button class="to-top" id="toTop" aria-label="Back to top">
+    <svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>
