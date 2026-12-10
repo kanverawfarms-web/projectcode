@@ -3,6 +3,12 @@
   // Deploy: npx wrangler deploy  (runs build.mjs first, then uploads dist/)
   "name": "kanverawfarms",
   "compatibility_date": "2026-12-07",
+  "workers_dev": true,
+  // Serve the site on the real domain (domain must be in this Cloudflare account)
+  "routes": [
+    { "pattern": "kanverawfarms.com", "custom_domain": true },
+    { "pattern": "www.kanverawfarms.com", "custom_domain": true }
+  ],
   "build": {
     "command": "node build.mjs"
   },
