@@ -32,6 +32,13 @@ a { color: var(--green); }
 
 .brand { font-family: var(--font-head); font-variation-settings: "SOFT" 100, "WONK" 1; font-weight: 800; font-size: 1.5rem; color: var(--green); text-decoration: none; white-space: nowrap; }
 .brand span { font-size: .55em; margin-left: .25em; color: var(--green-ink); font-weight: 600; }
+/* Logos: farm logo (left) and A2 buffalo milk logo (right) */
+.brand--logo { display: inline-flex; align-items: center; line-height: 0; flex-shrink: 0; }
+.brand__img { display: block; height: 56px; width: auto; }
+.login__card .brand--logo { justify-self: center; }
+.login__card .brand__img { height: 96px; }
+.brand-a2__img { display: block; height: 40px; width: auto; background: #fff; border: 2px solid var(--green-deep); border-radius: 999px; padding: 2px 8px; }
+@media (max-width: 700px) { .topbar__right .brand-a2__img { display: none; } }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font: inherit; font-weight: 700; padding: .7rem 1.3rem; border-radius: 999px; border: 2px solid var(--green-deep); cursor: pointer; box-shadow: var(--pop); transition: transform .12s, box-shadow .12s; text-decoration: none; }

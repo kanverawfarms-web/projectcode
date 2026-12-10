@@ -105,7 +105,20 @@ p { margin: 0 0 1em; }
 .brand--light span { color: var(--white); }
 .brand--light:hover { color: var(--lime); }
 
+/* Logos: farm logo (left) and A2 buffalo milk logo (right) */
+.brand--logo { display: inline-flex; align-items: center; line-height: 0; flex-shrink: 0; }
+.brand__img { display: block; height: 78px; width: auto; margin: -14px 0 -14px -.9rem; filter: drop-shadow(0 2px 0 rgba(22, 58, 40, .25)); transition: transform .2s; }
+.brand--logo:hover .brand__img { transform: rotate(-3deg) scale(1.04); }
+.brand-a2 { display: inline-flex; line-height: 0; flex-shrink: 0; background: var(--white); border: 2px solid var(--green-deep); border-radius: 22px; padding: 4px 12px; margin: -10px 0; box-shadow: 0 3px 0 var(--green-deep); transition: transform .2s; }
+.brand-a2:hover { transform: rotate(3deg) scale(1.04); }
+.brand-a2__img { display: block; height: 60px; width: auto; }
+.footer__logos { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.footer__logo { display: block; height: 110px; width: auto; }
+.footer__a2 { display: inline-flex; line-height: 0; background: var(--white); border-radius: 20px; padding: 8px 12px; }
+.footer__a2-img { display: block; height: 80px; width: auto; }
+
 .nav { display: flex; gap: 1.8rem; }
+.nav a, .header__cta .btn, .admin-link { white-space: nowrap; }
 .nav a { color: var(--green-ink); font-weight: 600; font-size: .98rem; position: relative; padding: .2rem 0; }
 .nav a::after { content: ""; position: absolute; left: 50%; bottom: -3px; width: 0; height: 2px; background: var(--green); transition: width .2s, left .2s; border-radius: 2px; }
 .nav a:hover::after, .nav a.is-current::after { width: 100%; left: 0; }
@@ -524,6 +537,9 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   .nav { gap: 1.2rem; }
+  .admin-link span { display: none; }
+  .brand-a2__img { height: 50px; }
+  .brand__img { height: 70px; margin: -12px 0 -12px -.9rem; }
   .nav a { font-size: .92rem; }
   .products { grid-template-columns: repeat(3, 1fr); }
   .licenses { grid-template-columns: repeat(2, 1fr); }
@@ -568,6 +584,9 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   .header { padding: 10px 10px; }
   .header__bar { padding: .45rem .45rem .45rem 1.1rem; }
   .brand { font-size: 1.4rem; }
+  .brand__img { height: 60px; margin: -10px 0 -10px -.6rem; }
+  .brand-a2 { padding: 2px 7px; margin: -6px 0; border-radius: 16px; }
+  .brand-a2__img { height: 42px; }
   .header__cta .btn { display: none; }
   .hero { padding-top: 130px; }
   .hero__seal { display: none; }

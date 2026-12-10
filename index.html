@@ -10,7 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500..800,100,1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/style.css" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232B6E4D'/%3E%3Cpath d='M25 12h14v7l5 8v24a5 5 0 0 1-5 5H25a5 5 0 0 1-5-5V27l5-8z' fill='%23DFF76A'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="assets/img/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/img/favicon.png" />
 </head>
 <body>
 
@@ -100,7 +101,7 @@
   <!-- ============ HEADER ============ -->
   <header class="header" id="top">
     <div class="header__bar">
-      <a href="#top" class="brand" aria-label="KanveRAW Farms home">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+      <a href="#top" class="brand brand--logo" aria-label="KanveRAW Farms home"><picture><source srcset="assets/img/logo-farms.webp" type="image/webp" /><img class="brand__img" src="assets/img/logo-farms.png" alt="Kanve'RAW Farms" width="112" height="80" /></picture></a>
 
       <nav class="nav" id="nav" aria-label="Main">
         <a href="#about">About</a>
@@ -118,6 +119,7 @@
         <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav">
           <span></span><span></span><span></span>
         </button>
+        <a href="#products" class="brand-a2" aria-label="A2 Buffalo Milk"><picture><source srcset="assets/img/logo-a2.webp" type="image/webp" /><img class="brand-a2__img" src="assets/img/logo-a2.png" alt="Kanve'Raw A2 Buffalo Milk" width="293" height="240" /></picture></a>
       </div>
     </div>
   </header>
@@ -790,7 +792,7 @@
     <div class="footer__body">
       <div class="container footer__grid">
         <div>
-          <a href="#top" class="brand brand--light">Kanve<b class="raw">RAW</b><span>Farms</span></a>
+          <div class="footer__logos"><a href="#top" class="brand brand--logo" aria-label="KanveRAW Farms home"><picture><source srcset="assets/img/logo-farms.webp" type="image/webp" /><img class="footer__logo" src="assets/img/logo-farms.png" alt="Kanve'RAW Farms" width="168" height="120" /></picture></a><span class="footer__a2"><picture><source srcset="assets/img/logo-a2.webp" type="image/webp" /><img class="footer__a2-img" src="assets/img/logo-a2.png" alt="Kanve'Raw A2 Buffalo Milk" width="293" height="240" /></picture></span></div>
           <p class="footer__about">Farm-fresh milk and dairy products from our own herd, tested every day and delivered to your door.</p>
           <a href="#order" class="btn btn--lime btn--sm">Order Now</a>
         </div>
