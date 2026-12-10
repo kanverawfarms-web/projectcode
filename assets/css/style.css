@@ -641,7 +641,8 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   transition: background .2s;
 }
 .admin-link:hover { background: var(--lime-2); color: var(--green-ink); }
-.footer__admin { color: var(--lime) !important; font-weight: 700; }
+.footer__admin { color: inherit; opacity: .55; font-weight: 400; }
+.footer__admin:hover { opacity: 1; color: var(--lime); }
 @media (max-width: 600px) {
   .admin-link { width: 44px; height: 44px; padding: 0; justify-content: center; }
   .admin-link span { display: none; }
