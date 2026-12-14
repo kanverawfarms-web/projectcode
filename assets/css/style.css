@@ -88,7 +88,7 @@ p { margin: 0 0 1em; }
 @keyframes scroll { to { transform: translateX(-50%); } }
 
 /* ---------- Header: green band, always pinned to the top ----------
-   [farm logo]  [ lime menu bar ]  [A2 logo] — logos sit on the green band,
+   [farm logo]  [ lime menu bar ] — the logo sits on the green band,
    never inside the menu bar, and stay visible while scrolling. */
 .header {
   position: sticky; top: 0; z-index: 50; height: 96px; margin-bottom: -96px; padding: 0 16px;
@@ -118,9 +118,6 @@ p { margin: 0 0 1em; }
 .brand--logo { display: inline-flex; align-items: center; line-height: 0; flex-shrink: 0; }
 .brand__img { display: block; height: 78px; width: auto; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .25)); transition: transform .2s; }
 .brand--logo:hover .brand__img { transform: rotate(-3deg) scale(1.04); }
-.brand-a2 { display: inline-flex; line-height: 0; flex-shrink: 0; background: var(--white); border: 2px solid var(--green-deep); border-radius: 18px; padding: 4px 10px; box-shadow: 0 3px 0 var(--green-deep); transition: transform .2s; }
-.brand-a2:hover { transform: rotate(3deg) scale(1.04); }
-.brand-a2__img { display: block; height: 64px; width: auto; }
 .footer__logos { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .footer__logo { display: block; height: 110px; width: auto; }
 .footer__a2 { display: inline-flex; line-height: 0; background: var(--white); border-radius: 20px; padding: 8px 12px; }
@@ -548,7 +545,6 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   .nav { gap: 1.2rem; }
   .admin-link span { display: none; }
   .header .admin-link { width: 40px; padding: 0; justify-content: center; }
-  .brand-a2__img { height: 56px; }
   .brand__img { height: 70px; }
   .nav a { font-size: .92rem; }
   .products { grid-template-columns: repeat(3, 1fr); }
@@ -595,8 +591,6 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   .header__bar { padding: .35rem; }
   .brand { font-size: 1.4rem; }
   .brand__img { height: 58px; }
-  .brand-a2 { padding: 2px 6px; border-radius: 14px; }
-  .brand-a2__img { height: 48px; }
   .header__inner { gap: 10px; }
   .header__cta .btn { display: none; }
   .hero { padding-top: 130px; }

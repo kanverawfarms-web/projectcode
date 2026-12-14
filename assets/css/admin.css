@@ -37,8 +37,6 @@ a { color: var(--green); }
 .brand__img { display: block; height: 56px; width: auto; }
 .login__card .brand--logo { justify-self: center; }
 .login__card .brand__img { height: 96px; }
-.brand-a2__img { display: block; height: 40px; width: auto; background: #fff; border: 2px solid var(--green-deep); border-radius: 999px; padding: 2px 8px; }
-@media (max-width: 700px) { .topbar__right .brand-a2__img { display: none; } }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font: inherit; font-weight: 700; padding: .7rem 1.3rem; border-radius: 999px; border: 2px solid var(--green-deep); cursor: pointer; box-shadow: var(--pop); transition: transform .12s, box-shadow .12s; text-decoration: none; }
