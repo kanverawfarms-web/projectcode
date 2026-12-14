@@ -3,10 +3,11 @@
 -- Run this once in: Supabase Dashboard → SQL Editor → New query
 -- ==========================================================
 
--- 1) Customers: email is the unique customer ID (case-insensitive)
+-- 1) Customers: added with name, phone and location. The phone number (digits only)
+--    is the unique customer ID. Email/address are optional legacy fields.
 create table if not exists public.customers (
   id          uuid primary key default gen_random_uuid(),
-  email       text not null check (email ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'),
+  email       text check (email ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'),
   name        text not null,
   phone       text not null,
   address     text,
@@ -14,6 +15,7 @@ create table if not exists public.customers (
   created_at  timestamptz not null default now()
 );
 create unique index if not exists customers_email_unique on public.customers (lower(email));
+create unique index if not exists customers_phone_unique on public.customers (phone);
 create index if not exists customers_name_idx on public.customers (lower(name));
 
 -- 2) Daily milk entries: number of ½ L and 1 L packets per customer per day

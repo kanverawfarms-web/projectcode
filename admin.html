@@ -141,13 +141,11 @@
         <div class="split">
           <form class="panel" id="customerForm" novalidate>
             <h2 id="customerFormTitle">Add Customer</h2>
-            <p class="muted small">Email is the unique customer ID. Two customers can't share an email.</p>
+            <p class="muted small">The phone number is the unique customer ID. Two customers can't share a number.</p>
             <input type="hidden" name="id" />
-            <label>Email ID <span class="req">*</span><input type="email" name="email" required placeholder="customer@example.com" /></label>
-            <label>Customer name <span class="req">*</span><input type="text" name="name" required placeholder="Full name" /></label>
-            <label>Phone <span class="req">*</span><input type="tel" name="phone" required placeholder="10-digit mobile" /></label>
-            <label>Address<textarea name="address" rows="2" placeholder="House no., street, area"></textarea></label>
-            <label>Location / Area<input type="text" name="location" placeholder="e.g. Gandhi Nagar, or a Google Maps link" /></label>
+            <label><span>Customer name <span class="req">*</span></span><input type="text" name="name" required placeholder="Full name" autocomplete="off" /></label>
+            <label><span>Phone number <span class="req">*</span></span><input type="tel" name="phone" required placeholder="10-digit mobile" inputmode="tel" autocomplete="off" /></label>
+            <label>Location<input type="text" name="location" placeholder="e.g. Gandhi Nagar, or a Google Maps link" autocomplete="off" /></label>
             <p class="form-error" id="customerError" role="alert"></p>
             <div class="row-btns">
               <button class="btn btn--dark" type="submit" id="customerSubmit">Add Customer</button>
@@ -158,11 +156,11 @@
           <div class="panel">
             <div class="panel__head">
               <h2>All Customers <span class="count" id="customerCount">0</span></h2>
-              <input type="search" id="customerSearch" class="search" placeholder="Search name, phone or email…" aria-label="Search customers" />
+              <input type="search" id="customerSearch" class="search" placeholder="Search name, phone or location…" aria-label="Search customers" />
             </div>
             <div class="table-wrap">
               <table class="grid">
-                <thead><tr><th>Name / Email</th><th>Phone</th><th>Address &amp; Location</th><th class="r">Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th class="r">Actions</th></tr></thead>
                 <tbody id="customerBody"></tbody>
               </table>
             </div>

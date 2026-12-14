@@ -41,6 +41,13 @@
   };
   var qty = function (v) { var n = parseInt(v, 10); return isNaN(n) || n < 0 ? 0 : Math.min(n, CONFIG.MAX_QTY); };
   var litresOf = function (half, one) { return half * 0.5 + one; };
+  // Phone numbers are the customer ID: keep digits only, drop a leading 91 / 0 on Indian numbers
+  var normPhone = function (p) {
+    var d = String(p || "").replace(/\D/g, "");
+    if (d.length === 12 && d.indexOf("91") === 0) d = d.slice(2);
+    if (d.length === 11 && d.charAt(0) === "0") d = d.slice(1);
+    return d;
+  };
   var uid = function () { return "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
 
   var toastTimer;
@@ -78,8 +85,8 @@
         return Promise.resolve(db.customers.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }));
       },
       saveCustomer: function (c) {
-        var email = c.email.toLowerCase();
-        var dup = db.customers.some(function (x) { return x.email.toLowerCase() === email && x.id !== c.id; });
+        var phone = normPhone(c.phone);
+        var dup = db.customers.some(function (x) { return normPhone(x.phone) === phone && x.id !== c.id; });
         if (dup) return Promise.reject({ code: "duplicate" });
         if (c.id) {
           db.customers = db.customers.map(function (x) { return x.id === c.id ? Object.assign({}, x, c) : x; });
@@ -187,10 +194,11 @@
         return sb.from("customers").select("*").order("name").then(check);
       },
       saveCustomer: function (c) {
-        var row = { email: c.email, name: c.name, phone: c.phone, address: c.address, location: c.location };
+        var row = { name: c.name, phone: c.phone, location: c.location };
         var q = c.id ? sb.from("customers").update(row).eq("id", c.id) : sb.from("customers").insert(row);
         return q.select().single().then(function (res) {
           if (res.error && res.error.code === "23505") throw { code: "duplicate" };
+          if (res.error && res.error.code === "23502") throw new Error("The database still needs the customer update. Run supabase/2026-12-customers-phone.sql in the Supabase SQL Editor.");
           return check(res);
         });
       },
@@ -592,14 +600,14 @@
   function renderCustomers() {
     var term = $("#customerSearch").value.trim().toLowerCase();
     var list = state.customers.filter(function (c) {
-      return !term || [c.name, c.phone, c.email].join(" ").toLowerCase().indexOf(term) !== -1;
+      return !term || [c.name, c.phone, c.location].join(" ").toLowerCase().indexOf(term) !== -1;
     });
     $("#customerCount").textContent = state.customers.length;
     $("#customerEmpty").hidden = list.length > 0;
     $("#customerBody").innerHTML = list.map(function (c) {
-      return '<tr><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(c.email) + "</span></td>" +
+      return '<tr><td><span class="cust-name">' + esc(c.name) + "</span></td>" +
         "<td>" + esc(c.phone) + "</td>" +
-        '<td class="addr">' + esc(c.address || "—") + (c.location ? '<span class="cust-sub">📍 ' + esc(c.location) + "</span>" : "") + "</td>" +
+        '<td class="addr">' + (c.location ? "📍 " + esc(c.location) : "—") + "</td>" +
         '<td class="r"><div class="actions">' +
         '<button class="link-btn" data-bill="' + esc(c.id) + '">Bill</button>' +
         '<button class="link-btn" data-edit="' + esc(c.id) + '">Edit</button>' +
@@ -617,7 +625,7 @@
     var c = byId(id);
     if (!c) return;
     go("customers");
-    ["id", "email", "name", "phone", "address", "location"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
+    ["id", "name", "phone", "location"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
     $("#customerFormTitle").textContent = "Edit Customer";
     $("#customerSubmit").textContent = "Save changes";
     $("#customerCancel").hidden = false;
@@ -641,7 +649,7 @@
     if (t.dataset.bill) openBill(t.dataset.bill);
     if (t.dataset.del) {
       var c = byId(t.dataset.del);
-      if (!confirm("Delete " + c.name + " (" + c.email + ")?\nAll of their milk entries will also be deleted.")) return;
+      if (!confirm("Delete " + c.name + " (" + c.phone + ")?\nAll of their milk entries will also be deleted.")) return;
       store.deleteCustomer(c.id).then(function () {
         toast(c.name + " deleted");
         if (state.report.customer && state.report.customer.id === c.id) clearReport();
@@ -658,20 +666,21 @@
     var v = function (n) { return cForm.elements[n].value.trim(); };
     var fail = function (n, msg) { cForm.elements[n].classList.add("is-invalid"); cForm.elements[n].focus(); err.textContent = msg; };
 
-    var email = v("email").toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("email", "Enter a valid email ID. It is the customer's unique ID.");
     if (!v("name")) return fail("name", "Enter the customer's name.");
-    var phone = v("phone").replace(/[^\d+]/g, "");
-    if (phone.replace(/\D/g, "").length < 10) return fail("phone", "Enter a valid phone number (at least 10 digits).");
+    var phone = normPhone(v("phone"));
+    if (phone.length < 10 || phone.length > 13) return fail("phone", "Enter a valid phone number (10-digit mobile).");
 
-    var c = { id: v("id") || undefined, email: email, name: v("name"), phone: phone, address: v("address"), location: v("location") };
+    var c = { id: v("id") || undefined, name: v("name"), phone: phone, location: v("location") };
     var isEdit = !!c.id;
     store.saveCustomer(c).then(function () {
       toast(isEdit ? "Customer updated" : c.name + " added");
       resetCustomerForm();
       return refreshCustomers();
     }).catch(function (e2) {
-      if (e2 && e2.code === "duplicate") fail("email", "A customer with this email already exists.");
+      if (e2 && e2.code === "duplicate") {
+        var other = state.customers.find(function (x) { return normPhone(x.phone) === phone && x.id !== c.id; });
+        fail("phone", "This phone number is already saved" + (other ? " for " + other.name : "") + ".");
+      }
       else reportError(e2);
     });
   });
@@ -691,7 +700,7 @@
   /* ==========================================================
      CUSTOMER BILL / REPORT
      ========================================================== */
-  function customerLabel(c) { return c.name + " — " + c.email; }
+  function customerLabel(c) { return c.name + " — " + c.phone; }
 
   function monthRange(offset) {
     var d = new Date(), first = new Date(d.getFullYear(), d.getMonth() + offset, 1), last = new Date(d.getFullYear(), d.getMonth() + offset + 1, 0);
@@ -706,7 +715,8 @@
   function resolveCustomer(text) {
     text = text.trim().toLowerCase();
     if (!text) return null;
-    var exact = state.customers.find(function (c) { return customerLabel(c).toLowerCase() === text || c.email.toLowerCase() === text; });
+    var digits = normPhone(text);
+    var exact = state.customers.find(function (c) { return customerLabel(c).toLowerCase() === text || (digits.length >= 10 && normPhone(c.phone) === digits); });
     if (exact) return exact;
     var matches = state.customers.filter(function (c) { return c.name.toLowerCase().indexOf(text) !== -1; });
     return matches.length === 1 ? matches[0] : null;
@@ -763,8 +773,8 @@
     var c = state.report.customer;
     $("#pAvatar").textContent = c.name.charAt(0).toUpperCase();
     $("#pName").textContent = c.name;
-    $("#pMeta").textContent = c.email + " · " + c.phone;
-    $("#pAddr").textContent = [c.address, c.location].filter(Boolean).join(" · ") || "No address saved";
+    $("#pMeta").textContent = "📞 " + c.phone;
+    $("#pAddr").textContent = c.location ? "📍 " + c.location : "No location saved";
   }
   $("#pEdit").addEventListener("click", function () { if (state.report.customer) editCustomer(state.report.customer.id); });
 
@@ -847,7 +857,7 @@
       .sort(function (a, b) { return (a.c ? a.c.name : "~").localeCompare(b.c ? b.c.name : "~"); });
     var custHtml = list.map(function (p) {
       var open = p.c ? ' class="is-link" data-bill="' + esc(p.c.id) + '" title="Open ' + esc(p.c.name) + "'s bill\"" : "";
-      return "<tr" + open + "><td><b>" + (p.c ? esc(p.c.name) : "Deleted customer") + "</b>" + (p.c ? '<br><span class="muted small">' + esc(p.c.email) + "</span>" : "") +
+      return "<tr" + open + "><td><b>" + (p.c ? esc(p.c.name) : "Deleted customer") + "</b>" + (p.c && p.c.location ? '<br><span class="muted small">📍 ' + esc(p.c.location) + "</span>" : "") +
         "</td><td>" + (p.c ? esc(p.c.phone) : "") + '</td><td class="c">' + p.days + '</td><td class="c">' + p.half + '</td><td class="c">' + p.one +
         '</td><td class="r">' + litres(p.litres) + '</td><td class="r"><b>' + money(p.amount) + "</b></td></tr>";
     }).join("");
@@ -975,18 +985,18 @@
      ========================================================== */
   function seed() {
     var people = [
-      ["priya.sharma@example.com", "Priya Sharma", "9876500011", "H.No 12-3, Sai Nagar", "Sai Nagar"],
-      ["ravi.kumar@example.com", "Ravi Kumar", "9876500022", "Flat 204, Green Residency", "Ashok Nagar"],
-      ["lakshmi.reddy@example.com", "Lakshmi Reddy", "9876500033", "Plot 45, Temple Street", "Old Town"],
-      ["arjun.rao@example.com", "Arjun Rao", "9876500044", "8-2-110, Lake View Colony", "Lake View"],
-      ["fatima.begum@example.com", "Fatima Begum", "9876500055", "House 7, Market Road", "Market Area"],
-      ["suresh.patel@example.com", "Suresh Patel", "9876500066", "Shop cum House, Main Road", "Gandhi Nagar"]
+      ["Priya Sharma", "9876500011", "Sai Nagar"],
+      ["Ravi Kumar", "9876500022", "Ashok Nagar"],
+      ["Lakshmi Reddy", "9876500033", "Old Town"],
+      ["Arjun Rao", "9876500044", "Lake View"],
+      ["Fatima Begum", "9876500055", "Market Area"],
+      ["Suresh Patel", "9876500066", "Gandhi Nagar"]
     ];
     var plans = [[0, 1], [2, 0], [0, 2], [1, 1], [1, 0], [0, 1]];
     var saved = [];
     return people.reduce(function (p, row) {
       return p.then(function () {
-        return store.saveCustomer({ email: row[0], name: row[1], phone: row[2], address: row[3], location: row[4] }).then(function (c) { saved.push(c); });
+        return store.saveCustomer({ name: row[0], phone: row[1], location: row[2] }).then(function (c) { saved.push(c); });
       });
     }, Promise.resolve()).then(function () {
       var prev = monthRange(-1)[0];
