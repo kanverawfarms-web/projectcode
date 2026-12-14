@@ -6,10 +6,10 @@
 
   // Business settings – update these in one place
   var CONFIG = {
-    whatsapp: "919000000000",            // country code + number, no "+"
-    email: "hello@kanverawfarms.com",
+    whatsapp: "919010304242",            // country code + number, no "+"
+    email: "kanverawfarms@gmail.com",
     skipCutoff: "9:00 PM",
-    demoPricePerDay: 70                  // Cow Milk 1 L, used in the app demo
+    demoPricePerDay: 90                  // Buffalo Milk 1 L, used in the app demo
   };
 
   var $ = function (s, c) { return (c || document).querySelector(s); };
@@ -127,9 +127,9 @@
         total += 210;
       }
       if (pastSkipped[k]) {
-        rows.push('<div class="lg-row lg-row--skip">' + dateHtml + '<b>Cow Milk 1 L <span class="lg-tag lg-tag--skip">Skipped</span></b><span class="lg-amt">₹0</span></div>');
+        rows.push('<div class="lg-row lg-row--skip">' + dateHtml + '<b>Buffalo Milk 1 L <span class="lg-tag lg-tag--skip">Skipped</span></b><span class="lg-amt">₹0</span></div>');
       } else {
-        rows.push('<div class="lg-row">' + dateHtml + '<b>Cow Milk 1 L <span class="lg-tag">Delivered</span></b><span class="lg-amt">₹' + CONFIG.demoPricePerDay + "</span></div>");
+        rows.push('<div class="lg-row">' + dateHtml + '<b>Buffalo Milk 1 L <span class="lg-tag">Delivered</span></b><span class="lg-amt">₹' + CONFIG.demoPricePerDay + "</span></div>");
         total += CONFIG.demoPricePerDay;
         delivered++;
       }
