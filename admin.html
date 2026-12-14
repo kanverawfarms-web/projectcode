@@ -81,7 +81,7 @@
         </div>
         <div class="side__group" data-mode="sales">
           <p class="side__label">Settings</p>
-          <button class="tab" data-view="price"><span class="ico">₹</span>Milk Price</button>
+          <button class="tab" data-view="price"><span class="ico">₹</span>Milk Rates</button>
         </div>
 
         <div class="side__group" data-mode="inventory" hidden>
@@ -416,7 +416,7 @@
           <div class="stat"><small>Credit customers</small><b id="statCustomers">0</b></div>
           <div class="stat"><small>Litres on <span id="statDateLbl">today</span></small><b id="statLitres">0 L</b></div>
           <div class="stat"><small>Amount on <span id="statDateLbl2">today</span></small><b id="statAmount">₹0</b></div>
-          <div class="stat stat--lime"><small>Current price / litre</small><b id="statPrice">₹0</b></div>
+          <div class="stat stat--lime"><small>Standard rate / litre</small><b id="statPrice">₹0</b></div>
         </section>
         <div class="panel">
           <div class="panel__head">
@@ -483,6 +483,18 @@
             <label><span>Customer name <span class="req">*</span></span><input type="text" name="name" required placeholder="Full name" autocomplete="off" /></label>
             <label><span>Phone number <span class="req">*</span></span><input type="tel" name="phone" required placeholder="10-digit mobile" inputmode="tel" autocomplete="off" /></label>
             <label>Location<input type="text" name="location" placeholder="e.g. Gandhi Nagar, or a Google Maps link" autocomplete="off" /></label>
+            <label><span>Milk rate <span class="req">*</span></span><select name="plan" id="cPlan"></select></label>
+            <p class="muted small rate-help">Choose the customer's rate group. <button type="button" class="link-btn" data-goto="price">Add or change rate groups ›</button></p>
+            <div class="rate-from" id="cRateFrom" hidden>
+              <label><span>New rate applies from <span class="req">*</span></span><input type="date" name="rateFrom" /></label>
+              <div class="quick-range">
+                <button type="button" class="chip" data-rf="today">Today</button>
+                <button type="button" class="chip" data-rf="month">1st of this month</button>
+                <button type="button" class="chip" data-rf="next">1st of next month</button>
+              </div>
+              <p class="muted small">Milk before this date stays at the old rate.</p>
+            </div>
+            <div class="rate-hist" id="cRateHist" hidden></div>
             <p class="form-error" id="customerError" role="alert"></p>
             <div class="row-btns">
               <button class="btn btn--dark" type="submit" id="customerSubmit">Add Customer</button>
@@ -497,7 +509,7 @@
             </div>
             <div class="table-wrap">
               <table class="grid">
-                <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th class="r">Balance due</th><th class="r">Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Rate</th><th class="r">Balance due</th><th class="r">Actions</th></tr></thead>
                 <tbody id="customerBody"></tbody>
               </table>
             </div>
@@ -640,31 +652,42 @@
       <!-- ===== PRICE ===== -->
       <section class="view" id="view-price">
         <div class="split">
-          <form class="panel" id="priceForm" novalidate>
-            <h2>Universal Milk Price</h2>
-            <p class="muted">One price per litre for all customers. A ½ L packet is charged at half the litre price.</p>
-            <div class="price-now">
-              <small>Current price</small>
-              <b id="priceNow">₹0 / litre</b>
-              <span id="priceNowHalf" class="muted small"></span>
-            </div>
-            <div class="two">
-              <label>New price per litre (₹)<input type="number" name="price" min="0" step="0.5" required placeholder="e.g. 72" /></label>
-              <label>Applies from<input type="date" name="from" required /></label>
-            </div>
-            <p class="muted small">Days before this date keep their old rate, so bills already raised don't change.</p>
-            <p class="form-error" id="priceError" role="alert"></p>
-            <button class="btn btn--dark btn--block" type="submit">Update price</button>
-          </form>
+          <div class="stack">
+            <form class="panel" id="priceForm" novalidate>
+              <h2>Change a Rate</h2>
+              <p class="muted small">Set a new price per litre for a rate group. Every customer in that group gets the new rate from the date you choose. A ½ L packet is half the litre price.</p>
+              <label>Rate group<select name="plan" id="pPlan"></select></label>
+              <div class="price-now">
+                <small>Current rate</small>
+                <b id="priceNow">₹0 / litre</b>
+                <span id="priceNowHalf" class="muted small"></span>
+              </div>
+              <label><span>New price per litre (₹) <span class="req">*</span></span><input type="number" name="price" min="0" step="0.5" required placeholder="e.g. 82" /></label>
+              <label><span>Applies from <span class="req">*</span></span><input type="date" name="from" required /></label>
+              <div class="quick-range">
+                <button type="button" class="chip" data-pf="today">Today</button>
+                <button type="button" class="chip" data-pf="month">1st of this month</button>
+                <button type="button" class="chip" data-pf="next">1st of next month</button>
+              </div>
+              <p class="muted small">Days before this date keep their old rate, so bills already raised don't change.</p>
+              <p class="form-error" id="priceError" role="alert"></p>
+              <button class="btn btn--dark btn--block" type="submit">Update rate</button>
+            </form>
+
+            <form class="panel" id="planForm" novalidate>
+              <h2>New Rate Group</h2>
+              <p class="muted small">For a pool of customers who pay a different rate, e.g. "Apartment" or "Bulk buyers".</p>
+              <label><span>Group name <span class="req">*</span></span><input type="text" name="name" maxlength="40" placeholder="e.g. Apartment" autocomplete="off" /></label>
+              <label><span>Price per litre (₹) <span class="req">*</span></span><input type="number" name="price" min="0" step="0.5" placeholder="e.g. 75" /></label>
+              <p class="form-error" id="planError" role="alert"></p>
+              <button class="btn btn--dark btn--block" type="submit">Create group</button>
+            </form>
+          </div>
 
           <div class="panel">
-            <h2>Price History</h2>
-            <div class="table-wrap">
-              <table class="grid">
-                <thead><tr><th>Effective from</th><th class="r">Price / litre</th><th class="r">½ L packet</th><th class="r"></th></tr></thead>
-                <tbody id="priceBody"></tbody>
-              </table>
-            </div>
+            <h2>Rate Groups</h2>
+            <p class="muted small" id="ratesNote">Customers are charged the rate of their group. Open a group to see its price history.</p>
+            <div class="plans" id="planList"></div>
             <div class="danger-zone" id="demoTools">
               <h3>Demo data</h3>
               <p class="muted small">Data is currently saved only in this browser. Use these to set up or reset a demo.</p>

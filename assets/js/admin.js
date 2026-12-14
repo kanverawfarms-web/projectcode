@@ -52,7 +52,7 @@
   var BRANCHES = { padmashali: "Padmashali Township", asrao: "A.S. Rao Nagar" };
   var ALL_FROM = "2000-01-01"; // start of "All time"
   var branchOf = function (c) { return c.branch || "padmashali"; }; // rows saved before locations existed
-  var SETUP_MSG = "The database needs the new update. Run supabase/2026-12-locations-sales-inventory.sql in the Supabase SQL Editor.";
+  var SETUP_MSG = "The database needs an update. In the Supabase SQL Editor run supabase/2026-12-locations-sales-inventory.sql, then supabase/2026-12-customer-rates.sql.";
   var uid = function () { return "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
 
   var toastTimer;
@@ -73,11 +73,16 @@
     function load() {
       try {
         var d = JSON.parse(localStorage.getItem(KEY));
-        if (d && d.customers) return Object.assign({ cash: [], payments: [], purchases: [], nextId: 1 }, d);
+        if (d && d.customers) return Object.assign({ cash: [], payments: [], purchases: [], plans: [], custRates: [], nextId: 1 }, d);
       } catch (e) { /* ignore */ }
-      return { customers: [], entries: {}, prices: [], cash: [], payments: [], purchases: [], nextId: 1 };
+      return { customers: [], entries: {}, prices: [], cash: [], payments: [], purchases: [], plans: [], custRates: [], nextId: 1 };
     }
     var db = load();
+    // every price belongs to a rate group; group 1 = Standard
+    if (!db.plans.some(function (p) { return String(p.id) === "1"; })) db.plans.unshift({ id: 1, name: "Standard" });
+    db.prices.forEach(function (p) { if (p.plan_id == null) p.plan_id = 1; });
+    if (db.nextId < 2) db.nextId = 2;
+    var same = function (a, b) { return String(a) === String(b); };
     function persist() {
       try { localStorage.setItem(KEY, JSON.stringify(db)); }
       catch (e) { throw new Error("Could not save in this browser (storage blocked or full)."); }
@@ -110,6 +115,7 @@
         db.customers = db.customers.filter(function (x) { return x.id !== id; });
         Object.keys(db.entries).forEach(function (k) { if (k.indexOf(id + "|") === 0) delete db.entries[k]; });
         db.payments = db.payments.filter(function (x) { return x.customer_id !== id; });
+        db.custRates = db.custRates.filter(function (x) { return x.customer_id !== id; });
         persist();
         return Promise.resolve();
       },
@@ -147,16 +153,46 @@
         return Promise.resolve();
       },
       getPrices: function () {
-        return Promise.resolve(db.prices.slice().sort(function (a, b) { return a.effective_from < b.effective_from ? -1 : 1; }));
+        return Promise.resolve(db.prices.slice().sort(function (a, b) { return a.effective_from < b.effective_from ? -1 : a.effective_from > b.effective_from ? 1 : 0; }));
       },
       setPrice: function (p) {
-        db.prices = db.prices.filter(function (x) { return x.effective_from !== p.effective_from; });
-        db.prices.push({ effective_from: p.effective_from, price_per_litre: p.price_per_litre });
+        var plan = p.plan_id == null ? 1 : p.plan_id;
+        db.prices = db.prices.filter(function (x) { return !(same(x.plan_id, plan) && x.effective_from === p.effective_from); });
+        db.prices.push({ plan_id: plan, effective_from: p.effective_from, price_per_litre: p.price_per_litre });
         persist();
         return Promise.resolve();
       },
-      deletePrice: function (from) {
-        db.prices = db.prices.filter(function (x) { return x.effective_from !== from; });
+      deletePrice: function (plan, from) {
+        db.prices = db.prices.filter(function (x) { return !(same(x.plan_id, plan) && x.effective_from === from); });
+        persist();
+        return Promise.resolve();
+      },
+      // ---- rate groups and each customer's group (from a date) ----
+      getPlans: function () { return Promise.resolve(db.plans.slice()); },
+      savePlan: function (p) {
+        var name = p.name.trim();
+        if (db.plans.some(function (x) { return x.name.toLowerCase() === name.toLowerCase() && !same(x.id, p.id); })) return Promise.reject({ code: "dupname" });
+        if (p.id != null) { db.plans.forEach(function (x) { if (same(x.id, p.id)) x.name = name; }); persist(); return Promise.resolve(p); }
+        var row = { id: db.nextId++, name: name };
+        db.plans.push(row); persist();
+        return Promise.resolve(row);
+      },
+      deletePlan: function (id) {
+        if (db.custRates.some(function (r) { return same(r.plan_id, id); })) return Promise.reject({ code: "inuse" });
+        db.plans = db.plans.filter(function (x) { return !same(x.id, id); });
+        db.prices = db.prices.filter(function (x) { return !same(x.plan_id, id); });
+        persist();
+        return Promise.resolve();
+      },
+      getCustomerRates: function () { return Promise.resolve(db.custRates.slice()); },
+      setCustomerRate: function (r) {
+        db.custRates = db.custRates.filter(function (x) { return !(same(x.customer_id, r.customer_id) && x.effective_from === r.effective_from); });
+        db.custRates.push({ customer_id: r.customer_id, effective_from: r.effective_from, plan_id: r.plan_id });
+        persist();
+        return Promise.resolve();
+      },
+      deleteCustomerRate: function (cid, from) {
+        db.custRates = db.custRates.filter(function (x) { return !(same(x.customer_id, cid) && x.effective_from === from); });
         persist();
         return Promise.resolve();
       },
@@ -178,7 +214,7 @@
         var get = function (cid) { return m[cid] || (m[cid] = { customer_id: cid, credit_total: 0, paid_total: 0 }); };
         Object.keys(db.entries).forEach(function (k) {
           var e = db.entries[k];
-          get(e.customer_id).credit_total += litresOf(e.half_qty, e.one_qty) * rateFor(e.delivery_date);
+          get(e.customer_id).credit_total += litresOf(e.half_qty, e.one_qty) * rateFor(e.delivery_date, e.customer_id);
         });
         db.payments.forEach(function (p) { get(p.customer_id).paid_total += Number(p.amount); });
         return Promise.resolve(Object.keys(m).map(function (k) { return m[k]; }));
@@ -189,7 +225,7 @@
       },
       addPurchase: function (row) { return add("purchases", Object.assign({}, row, { total: Math.round(row.quantity * row.price_per_unit * 100) / 100 })); },
       deletePurchase: function (id) { return del("purchases", id); },
-      reset: function () { db = { customers: [], entries: {}, prices: [], cash: [], payments: [], purchases: [], nextId: 1 }; persist(); return Promise.resolve(); }
+      reset: function () { db = { customers: [], entries: {}, prices: [], cash: [], payments: [], purchases: [], plans: [{ id: 1, name: "Standard" }], custRates: [], nextId: 2 }; persist(); return Promise.resolve(); }
     };
   }
 
@@ -298,15 +334,50 @@
         return Promise.all(jobs);
       },
       getPrices: function () {
-        return sb.from("milk_prices").select("effective_from, price_per_litre").order("effective_from").then(function (res) {
-          return check(res).map(function (p) { return { effective_from: p.effective_from, price_per_litre: Number(p.price_per_litre) }; });
+        return sb.from("milk_prices").select("*").order("effective_from").then(function (res) {
+          return check(res).map(function (p) { return { plan_id: p.plan_id == null ? 1 : p.plan_id, effective_from: p.effective_from, price_per_litre: Number(p.price_per_litre) }; });
         });
       },
+      // without plan_id (database not yet updated for rate groups): the single Standard price list
       setPrice: function (p) {
-        return sb.from("milk_prices").upsert(p, { onConflict: "effective_from" }).then(check);
+        if (p.plan_id == null) return sb.from("milk_prices").upsert(p, { onConflict: "effective_from" }).then(check);
+        return sb.from("milk_prices").upsert(p, { onConflict: "plan_id,effective_from" }).then(checkNew);
       },
-      deletePrice: function (from) {
-        return sb.from("milk_prices").delete().eq("effective_from", from).then(check);
+      deletePrice: function (plan, from) {
+        var q = sb.from("milk_prices").delete().eq("effective_from", from);
+        if (plan != null && String(plan) !== "1") q = q.eq("plan_id", plan);
+        else q = q.or("plan_id.eq.1,plan_id.is.null");
+        return q.then(function (res) {
+          // older database without plan_id column
+          if (res.error && /plan_id/.test(res.error.message || "")) return sb.from("milk_prices").delete().eq("effective_from", from).then(check);
+          return check(res);
+        });
+      },
+      // ---- rate groups and each customer's group (from a date) ----
+      getPlans: function () {
+        return sb.from("rate_plans").select("id, name").order("id").then(checkNew);
+      },
+      savePlan: function (p) {
+        var q = p.id != null ? sb.from("rate_plans").update({ name: p.name.trim() }).eq("id", p.id) : sb.from("rate_plans").insert({ name: p.name.trim() });
+        return q.select().single().then(function (res) {
+          if (res.error && res.error.code === "23505") throw { code: "dupname" };
+          return checkNew(res);
+        });
+      },
+      deletePlan: function (id) {
+        return sb.from("rate_plans").delete().eq("id", id).then(function (res) {
+          if (res.error && res.error.code === "23503") throw { code: "inuse" };
+          return checkNew(res);
+        });
+      },
+      getCustomerRates: function () {
+        return paged(function () { return sb.from("customer_rates").select("customer_id, effective_from, plan_id").order("customer_id").order("effective_from"); });
+      },
+      setCustomerRate: function (r) {
+        return sb.from("customer_rates").upsert(r, { onConflict: "customer_id,effective_from" }).then(checkNew);
+      },
+      deleteCustomerRate: function (cid, from) {
+        return sb.from("customer_rates").delete().eq("customer_id", cid).eq("effective_from", from).then(checkNew);
       },
       // ---- paid (cash / UPI) sales ----
       getCashSales: function (branch, from, to) {
@@ -364,7 +435,10 @@
     cashDate: todayISO(),
     invDate: todayISO(),
     customers: [],    // customers of the selected outlet only
-    prices: [],
+    prices: [],       // [{ plan_id, effective_from, price_per_litre }]
+    plans: [{ id: 1, name: "Standard" }], // rate groups
+    custRates: {},    // customer id -> [{ plan_id, effective_from }] (no rows = Standard)
+    ratesReady: true, // false until the rate-groups SQL has been run
     date: todayISO(),
     dayEntries: {},   // cid -> {half, one} as saved
     edits: {},        // cid -> {half, one} unsaved
@@ -372,11 +446,34 @@
   };
   var byId = function (id) { return state.customers.find(function (c) { return c.id === id; }); };
 
-  function rateFor(date) {
+  /* ---- rates: every customer is on a rate group; each group has dated prices ---- */
+  var DEFAULT_PLAN = 1;
+  var samePlan = function (a, b) { return String(a) === String(b); };
+  function planById(id) { return state.plans.find(function (p) { return samePlan(p.id, id); }); }
+  function planName(id) { var p = planById(id); return p ? p.name : "Standard"; }
+  function planPrices(id) { return state.prices.filter(function (p) { return samePlan(p.plan_id, id); }); }
+  // price per litre of a rate group on a date
+  function priceOn(planId, date) {
+    var list = planPrices(planId);
+    if (!list.length && !samePlan(planId, DEFAULT_PLAN)) list = planPrices(DEFAULT_PLAN);
     var r = null;
-    state.prices.forEach(function (p) { if (p.effective_from <= date) r = p.price_per_litre; });
-    if (r === null && state.prices.length) r = state.prices[0].price_per_litre; // dates before first price
+    list.forEach(function (p) { if (p.effective_from <= date) r = p.price_per_litre; });
+    if (r === null && list.length) r = list[0].price_per_litre; // dates before the first price
     return r === null ? CONFIG.DEFAULT_PRICE : r;
+  }
+  // the rate group a customer is on, on a date (Standard before their first change)
+  function planOf(cid, date) {
+    var p = DEFAULT_PLAN;
+    (state.custRates[cid] || []).forEach(function (r) { if (r.effective_from <= date) p = r.plan_id; });
+    return p;
+  }
+  // price per litre on a date: the customer's own rate, or the Standard rate
+  function rateFor(date, cid) { return priceOn(cid ? planOf(cid, date) : DEFAULT_PLAN, date); }
+  function setCustRates(rows) {
+    var m = {};
+    rows.slice().sort(function (a, b) { return a.effective_from < b.effective_from ? -1 : 1; })
+      .forEach(function (r) { (m[r.customer_id] = m[r.customer_id] || []).push(r); });
+    state.custRates = m;
   }
 
   function reportError(e) {
@@ -579,13 +676,13 @@
   function hasUnsaved() { return Object.keys(state.edits).length > 0; }
 
   function dayTotals() {
-    var rate = rateFor(state.date), t = { half: 0, one: 0, litres: 0, amount: 0 };
+    var t = { half: 0, one: 0, litres: 0, amount: 0 };
     state.customers.forEach(function (c) {
       var q = current(c.id);
       t.half += q.half; t.one += q.one;
+      t.amount += litresOf(q.half, q.one) * rateFor(state.date, c.id);
     });
     t.litres = litresOf(t.half, t.one);
-    t.amount = t.litres * rate;
     return t;
   }
 
@@ -608,7 +705,9 @@
   function renderDaily() {
     var term = $("#dailySearch").value.trim().toLowerCase();
     var rate = rateFor(state.date);
-    $("#dailyRate").textContent = "Rate for " + niceDate(state.date, true) + ": " + money(rate) + " per litre · ½ L packet " + money(rate / 2);
+    var others = state.customers.some(function (c) { return !samePlan(planOf(c.id, state.date), DEFAULT_PLAN); });
+    $("#dailyRate").textContent = "Standard rate for " + niceDate(state.date, true) + ": " + money(rate) + " per litre · ½ L packet " + money(rate / 2) +
+      (others ? " · customers on other rate groups are charged their own rate" : "");
     var list = state.customers.filter(function (c) { return !term || c.name.toLowerCase().indexOf(term) !== -1; });
 
     $("#dailyEmpty").hidden = state.customers.length > 0;
@@ -618,7 +717,7 @@
       var q = current(c.id);
       var saved = state.dayEntries[c.id];
       var changed = !!state.edits[c.id];
-      var l = litresOf(q.half, q.one);
+      var l = litresOf(q.half, q.one), cr = rateFor(state.date, c.id);
       var status = changed ? '<span class="pill pill--new">Unsaved</span>'
         : saved ? '<span class="pill pill--saved">Saved</span>'
         : '<span class="pill pill--none">No entry</span>';
@@ -628,7 +727,7 @@
         '<td class="c">' + stepperHTML(c.id, "half", q.half) + "</td>" +
         '<td class="c">' + stepperHTML(c.id, "one", q.one) + "</td>" +
         '<td class="r" data-out="litres">' + litres(l) + "</td>" +
-        '<td class="r" data-out="amount">' + money(l * rate) + "</td>" +
+        '<td class="r"><span data-out="amount">' + money(l * cr) + "</span>" + (cr !== rate ? '<span class="cust-sub">@ ' + money(cr) + "/L</span>" : "") + "</td>" +
         '<td class="c" data-out="status">' + status + "</td></tr>";
     }).join("");
     if (state.customers.length && !list.length) html = '<tr><td colspan="7" class="empty">No customer named “' + esc(term) + '”.</td></tr>';
@@ -657,7 +756,7 @@
 
     var row = $('#dailyBody tr[data-cid="' + cid + '"]');
     if (row) {
-      var rate = rateFor(state.date), l = litresOf(q.half, q.one);
+      var rate = rateFor(state.date, cid), l = litresOf(q.half, q.one);
       $('[data-field="' + field + '"] input', row).value = q[field];
       $('[data-out="litres"]', row).textContent = litres(l);
       $('[data-out="amount"]', row).textContent = money(l * rate);
@@ -734,6 +833,7 @@
       return '<tr><td><span class="cust-name">' + esc(c.name) + "</span></td>" +
         "<td>" + esc(c.phone) + "</td>" +
         '<td class="addr">' + (c.location ? "📍 " + esc(c.location) : "—") + "</td>" +
+        "<td>" + rateCell(c.id) + "</td>" +
         '<td class="r">' + dueHTML(dueOf(c.id)) + "</td>" +
         '<td class="r"><div class="actions">' +
         '<button class="link-btn" data-bill="' + esc(c.id) + '">Bill</button>' +
@@ -748,11 +848,60 @@
   }
   $("#customerSearch").addEventListener("input", renderCustomers);
 
+  function rateCell(cid) {
+    var t = todayISO(), pid = planOf(cid, t);
+    var next = (state.custRates[cid] || []).filter(function (r) { return r.effective_from > t; })[0];
+    return '<span class="rate-tag' + (samePlan(pid, DEFAULT_PLAN) ? "" : " rate-tag--custom") + '">' + esc(planName(pid)) + " · " + money(priceOn(pid, t)) + "/L</span>" +
+      (next ? '<span class="cust-sub">→ ' + esc(planName(next.plan_id)) + " from " + niceDate(next.effective_from) + "</span>" : "");
+  }
+
+  // rate group: a change for an existing customer needs the date it applies from
+  function updateRateFrom() {
+    var editing = !!cForm.elements.id.value;
+    var changed = editing && !samePlan(cForm.elements.plan.value, cForm.dataset.origPlan);
+    $("#cRateFrom").hidden = !changed;
+    if (changed && !cForm.elements.rateFrom.value) cForm.elements.rateFrom.value = todayISO();
+  }
+  cForm.elements.plan.addEventListener("change", updateRateFrom);
+  $("#cRateFrom").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-rf]");
+    if (b) cForm.elements.rateFrom.value = quickDate(b.dataset.rf);
+  });
+  function renderRateHistory(cid) {
+    var rows = state.custRates[cid] || [], box = $("#cRateHist");
+    box.hidden = !rows.length;
+    if (!rows.length) { box.innerHTML = ""; return; }
+    var items = [];
+    if (rows[0].effective_from > ALL_FROM) items.push("<li><span>" + esc(planName(DEFAULT_PLAN)) + "</span><small>from the start</small></li>");
+    rows.forEach(function (r) {
+      items.push("<li><span>" + esc(planName(r.plan_id)) + "</span><small>from " + fromText(r.effective_from) + "</small>" +
+        '<button type="button" class="link-btn link-btn--red" data-delrate="' + esc(r.effective_from) + '">Remove</button></li>');
+    });
+    box.innerHTML = '<p class="rate-hist__title">Rate history</p><ul>' + items.join("") + "</ul>";
+  }
+  $("#cRateHist").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-delrate]"), cid = cForm.elements.id.value;
+    if (!b || !cid) return;
+    if (!confirm("Remove this rate change (from " + fromText(b.dataset.delrate) + ")? Those days go back to the earlier rate.")) return;
+    store.deleteCustomerRate(cid, b.dataset.delrate).then(function () {
+      toast("Rate change removed");
+      return refreshPrices();
+    }).then(function () {
+      var c = byId(cid);
+      if (c) { cForm.dataset.origPlan = planOf(cid, todayISO()); planOptions(cForm.elements.plan, cForm.dataset.origPlan); updateRateFrom(); }
+    }).catch(reportError);
+  });
+
   function editCustomer(id) {
     var c = byId(id);
     if (!c) return;
     go("customers");
     ["id", "name", "phone", "location"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
+    cForm.dataset.origPlan = planOf(c.id, todayISO());
+    planOptions(cForm.elements.plan, cForm.dataset.origPlan);
+    cForm.elements.rateFrom.value = "";
+    updateRateFrom();
+    renderRateHistory(c.id);
     $("#customerFormTitle").textContent = "Edit Customer";
     $("#customerSubmit").textContent = "Save changes";
     $("#customerCancel").hidden = false;
@@ -761,6 +910,10 @@
   function resetCustomerForm() {
     cForm.reset();
     cForm.elements.id.value = "";
+    cForm.dataset.origPlan = DEFAULT_PLAN;
+    planOptions(cForm.elements.plan, DEFAULT_PLAN);
+    $("#cRateFrom").hidden = true;
+    renderRateHistory(null);
     $("#customerFormTitle").textContent = "Add Customer";
     $("#customerSubmit").textContent = "Add Customer";
     $("#customerCancel").hidden = true;
@@ -799,10 +952,19 @@
 
     var c = { id: v("id") || undefined, name: v("name"), phone: phone, location: v("location"), branch: state.salesBranch };
     var isEdit = !!c.id;
-    store.saveCustomer(c).then(function () {
-      toast(isEdit ? "Customer updated" : c.name + " added");
+    var plan = cForm.elements.plan.value || DEFAULT_PLAN;
+    var planChanged = isEdit ? !samePlan(plan, cForm.dataset.origPlan) : !samePlan(plan, DEFAULT_PLAN);
+    var rateFrom = isEdit ? cForm.elements.rateFrom.value : ALL_FROM;
+    if (planChanged && !rateFrom) return fail("rateFrom", "Choose the date the new rate applies from.");
+    if (planChanged && !state.ratesReady) { err.textContent = SETUP_MSG; return; }
+    store.saveCustomer(c).then(function (saved) {
+      var id = c.id || (saved && saved.id);
+      if (!planChanged || !id) return;
+      return store.setCustomerRate({ customer_id: id, effective_from: rateFrom, plan_id: Number(plan) || plan });
+    }).then(function () {
+      toast(isEdit ? "Customer updated" + (planChanged ? " · " + planName(plan) + " rate from " + fromText(rateFrom) : "") : c.name + " added · " + planName(plan) + " rate");
       resetCustomerForm();
-      return refreshCustomers();
+      return Promise.all([refreshCustomers(), planChanged ? refreshPrices() : null]);
     }).catch(function (e2) {
       if (e2 && e2.code === "duplicate") {
         var other = state.customers.find(function (x) { return normPhone(x.phone) === phone && x.id !== c.id; });
@@ -906,7 +1068,8 @@
     var c = state.report.customer;
     $("#pAvatar").textContent = c.name.charAt(0).toUpperCase();
     $("#pName").textContent = c.name;
-    $("#pMeta").textContent = "📞 " + c.phone;
+    var pid = planOf(c.id, todayISO());
+    $("#pMeta").textContent = "📞 " + c.phone + "  ·  🏷 " + planName(pid) + " rate " + money(priceOn(pid, todayISO())) + "/L";
     $("#pAddr").textContent = c.location ? "📍 " + c.location : "No location saved";
   }
   $("#pEdit").addEventListener("click", function () { if (state.report.customer) editCustomer(state.report.customer.id); });
@@ -943,7 +1106,7 @@
   function renderReport() {
     var rows = state.report.entries, t = { days: 0, half: 0, one: 0, litres: 0, amount: 0 };
     var html = rows.map(function (e) {
-      var l = litresOf(e.half_qty, e.one_qty), rate = rateFor(e.delivery_date), amt = l * rate;
+      var l = litresOf(e.half_qty, e.one_qty), rate = rateFor(e.delivery_date, e.customer_id), amt = l * rate;
       t.days++; t.half += e.half_qty; t.one += e.one_qty; t.litres += l; t.amount += amt;
       return "<tr><td>" + niceDate(e.delivery_date, true) + '</td><td class="c">' + e.half_qty + '</td><td class="c">' + e.one_qty +
         '</td><td class="r">' + litres(l) + '</td><td class="r">' + money(rate) + '</td><td class="r"><b>' + money(amt) + "</b></td></tr>";
@@ -982,7 +1145,7 @@
     rows = rows.filter(function (e) { return byId(e.customer_id); }); // this outlet's customers only
     var per = {}, t = { half: 0, one: 0, litres: 0, amount: 0 };
     var dayHtml = rows.map(function (e) {
-      var c = byId(e.customer_id), l = litresOf(e.half_qty, e.one_qty), rate = rateFor(e.delivery_date), amt = l * rate;
+      var c = byId(e.customer_id), l = litresOf(e.half_qty, e.one_qty), rate = rateFor(e.delivery_date, e.customer_id), amt = l * rate;
       var p = per[e.customer_id] || (per[e.customer_id] = { c: c, days: 0, half: 0, one: 0, litres: 0, amount: 0 });
       p.days++; p.half += e.half_qty; p.one += e.one_qty; p.litres += l; p.amount += amt;
       t.half += e.half_qty; t.one += e.one_qty; t.litres += l; t.amount += amt;
@@ -1037,8 +1200,8 @@
     var f = bForm.elements, from = f.from.value, to = f.to.value, half = qty(f.half.value), one = qty(f.one.value);
     var out = $("#bulkPreview");
     if (!from || !to || from > to) { out.textContent = ""; return; }
-    var n = daysBetween(from, to) + 1, amt = 0;
-    for (var i = 0; i < n; i++) amt += litresOf(half, one) * rateFor(addDays(from, i));
+    var n = daysBetween(from, to) + 1, amt = 0, cid = state.report.customer ? state.report.customer.id : null;
+    for (var i = 0; i < n; i++) amt += litresOf(half, one) * rateFor(addDays(from, i), cid);
     out.innerHTML = "<b>" + n + " day" + (n > 1 ? "s" : "") + "</b> × " + litres(litresOf(half, one)) + " = <b>" + litres(n * litresOf(half, one)) + "</b> · Total <b>" + money(amt) + "</b>";
   }
 
@@ -1279,7 +1442,7 @@
         var t = { paid: 0, credit: 0, half: 0, one: 0, paidL: 0, creditL: 0, cashAmt: 0, upiAmt: 0, collected: 0 };
         var items = [], active = {};
         credit.forEach(function (e) {
-          var l = litresOf(e.half_qty, e.one_qty), a = l * rateFor(e.delivery_date);
+          var l = litresOf(e.half_qty, e.one_qty), a = l * rateFor(e.delivery_date, e.customer_id);
           t.credit += a; t.creditL += l; t.half += e.half_qty; t.one += e.one_qty; active[e.customer_id] = 1;
           items.push({ date: e.delivery_date, vals: [0, a] });
         });
@@ -1616,54 +1779,159 @@
   }
 
   /* ==========================================================
-     PRICE
+     MILK RATES – rate groups, each with dated prices
      ========================================================== */
-  var pForm = $("#priceForm");
+  var pForm = $("#priceForm"), planForm = $("#planForm");
+  function quickDate(k) { return k === "today" ? todayISO() : k === "month" ? monthRange(0)[0] : monthRange(1)[0]; }
+  function fromText(d) { return d <= ALL_FROM ? "the start" : niceDate(d); }
+  function customersOn(planId) {
+    var t = todayISO();
+    return state.allCustomers.filter(function (c) { return samePlan(planOf(c.id, t), planId); });
+  }
+  function planOptions(sel, selected) {
+    var today = todayISO();
+    if (!planById(selected)) selected = DEFAULT_PLAN;
+    sel.innerHTML = state.plans.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (samePlan(p.id, selected) ? " selected" : "") + ">" + esc(p.name) + " — " + money(priceOn(p.id, today)) + " / litre</option>";
+    }).join("");
+  }
 
   function renderPrices() {
-    var now = rateFor(todayISO());
-    $("#priceNow").textContent = money(now) + " / litre";
-    $("#priceNowHalf").textContent = "½ L packet: " + money(now / 2);
-    var today = todayISO();
-    var activeFrom = null;
-    state.prices.forEach(function (p) { if (p.effective_from <= today) activeFrom = p.effective_from; });
-    $("#priceBody").innerHTML = state.prices.slice().reverse().map(function (p) {
-      var tag = p.effective_from === activeFrom ? ' <span class="pill pill--saved">Current</span>' : p.effective_from > today ? ' <span class="pill pill--new">Upcoming</span>' : "";
-      return "<tr><td>" + niceDate(p.effective_from) + tag + '</td><td class="r"><b>' + money(p.price_per_litre) + '</b></td><td class="r">' + money(p.price_per_litre / 2) +
-        '</td><td class="r">' + (state.prices.length > 1 ? '<button class="link-btn link-btn--red" data-delprice="' + p.effective_from + '">Remove</button>' : "") + "</td></tr>";
-    }).join("");
+    planOptions(pForm.elements.plan, pForm.elements.plan.value || DEFAULT_PLAN);
+    updatePriceNow();
+    planOptions(cForm.elements.plan, cForm.elements.plan.value || DEFAULT_PLAN);
+    renderPlanList();
     renderStats();
   }
+  function updatePriceNow() {
+    var pid = pForm.elements.plan.value || DEFAULT_PLAN, now = priceOn(pid, todayISO());
+    var next = planPrices(pid).filter(function (x) { return x.effective_from > todayISO(); })[0];
+    $("#priceNow").textContent = money(now) + " / litre";
+    $("#priceNowHalf").textContent = "½ L packet: " + money(now / 2) + (next ? " · changes to " + money(next.price_per_litre) + " from " + niceDate(next.effective_from) : "");
+  }
+  pForm.elements.plan.addEventListener("change", updatePriceNow);
+  pForm.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pf]");
+    if (b) pForm.elements.from.value = quickDate(b.dataset.pf);
+  });
+
+  function renderPlanList() {
+    var today = todayISO();
+    $("#ratesNote").textContent = state.ratesReady
+      ? "Customers are charged the rate of their group (both locations). Open a group to see its price history."
+      : "Only the Standard rate is available until the database update is run: " + SETUP_MSG;
+    $("#ratesNote").classList.toggle("form-error", !state.ratesReady);
+    $("#planList").innerHTML = state.plans.map(function (p) {
+      var list = planPrices(p.id), isDef = samePlan(p.id, DEFAULT_PLAN), n = customersOn(p.id).length;
+      var activeFrom = null;
+      list.forEach(function (x) { if (x.effective_from <= today) activeFrom = x.effective_from; });
+      if (!activeFrom && list.length) activeFrom = list[0].effective_from;
+      var next = list.filter(function (x) { return x.effective_from > today; })[0];
+      var rows = list.slice().reverse().map(function (x) {
+        var tag = x.effective_from === activeFrom ? ' <span class="pill pill--saved">Current</span>' : x.effective_from > today ? ' <span class="pill pill--new">Upcoming</span>' : "";
+        return "<tr><td>" + (x.effective_from <= ALL_FROM ? "From the start" : niceDate(x.effective_from)) + tag + '</td><td class="r"><b>' + money(x.price_per_litre) +
+          '</b></td><td class="r">' + money(x.price_per_litre / 2) + '</td><td class="r">' +
+          (list.length > 1 ? '<button class="link-btn link-btn--red" data-delprice="' + esc(x.effective_from) + '" data-plan="' + esc(p.id) + '">Remove</button>' : "") + "</td></tr>";
+      }).join("");
+      return '<details class="plan"' + (isDef || state.plans.length < 4 ? " open" : "") + "><summary>" +
+        '<span class="plan__name">' + esc(p.name) + (isDef ? ' <span class="pill pill--saved">Default</span>' : "") + "</span>" +
+        '<span class="plan__meta">' + n + " customer" + (n === 1 ? "" : "s") + (next ? " · " + money(next.price_per_litre) + " from " + niceDate(next.effective_from) : "") + "</span>" +
+        '<b class="plan__price">' + money(priceOn(p.id, today)) + "<small> / L</small></b></summary>" +
+        '<div class="table-wrap"><table class="grid"><thead><tr><th>Applies from</th><th class="r">Price / litre</th><th class="r">½ L packet</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+        '<div class="plan__actions"><button class="link-btn" data-setrate="' + esc(p.id) + '">Change rate</button>' +
+        (isDef ? "" : '<button class="link-btn" data-rename="' + esc(p.id) + '">Rename</button><button class="link-btn link-btn--red" data-delplan="' + esc(p.id) + '">Delete group</button>') +
+        "</div></details>";
+    }).join("");
+  }
+
+  $("#planList").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.delprice) {
+      if (!confirm("Remove the " + planName(b.dataset.plan) + " rate starting " + fromText(b.dataset.delprice) + "? Days from that date will use the previous rate.")) return;
+      store.deletePrice(b.dataset.plan, b.dataset.delprice).then(refreshPrices).catch(reportError);
+    }
+    if (b.dataset.setrate) {
+      planOptions(pForm.elements.plan, b.dataset.setrate);
+      updatePriceNow();
+      pForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      pForm.elements.price.focus();
+    }
+    if (b.dataset.rename) {
+      var name = prompt("New name for the “" + planName(b.dataset.rename) + "” rate group:", planName(b.dataset.rename));
+      if (!name || !name.trim()) return;
+      store.savePlan({ id: b.dataset.rename, name: name }).then(function () { toast("Group renamed"); return refreshPrices(); })
+        .catch(function (err) { if (err && err.code === "dupname") toast("A group with that name already exists.", true); else reportError(err); });
+    }
+    if (b.dataset.delplan) {
+      var used = Object.keys(state.custRates).some(function (cid) { return state.custRates[cid].some(function (r) { return samePlan(r.plan_id, b.dataset.delplan); }); });
+      if (used) { toast("Customers are (or were) on this group. Move them to another group first, and remove those entries from their rate history.", true); return; }
+      if (!confirm("Delete the “" + planName(b.dataset.delplan) + "” rate group?")) return;
+      store.deletePlan(b.dataset.delplan).then(function () { toast("Group deleted"); return refreshPrices(); })
+        .catch(function (err) { if (err && err.code === "inuse") toast("Customers are still on this group.", true); else reportError(err); });
+    }
+  });
 
   pForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var err = $("#priceError");
     err.textContent = "";
+    var pid = pForm.elements.plan.value || DEFAULT_PLAN;
     var price = parseFloat(pForm.elements.price.value), from = pForm.elements.from.value;
     if (!(price > 0)) { err.textContent = "Enter a price greater than 0."; pForm.elements.price.focus(); return; }
-    if (!from) { err.textContent = "Choose the date the price applies from."; return; }
-    if (!confirm("Set milk price to " + money(price) + " per litre for ALL customers from " + niceDate(from) + "?")) return;
-    store.setPrice({ effective_from: from, price_per_litre: price }).then(function () {
-      toast("Price updated to " + money(price) + " / litre");
+    if (!from) { err.textContent = "Choose the date the rate applies from."; return; }
+    var n = customersOn(pid).length;
+    if (!confirm("Set the " + planName(pid) + " rate to " + money(price) + " per litre from " + niceDate(from) + "?\nThis applies to " + n + " customer" + (n === 1 ? "" : "s") + " on this group.")) return;
+    var row = { effective_from: from, price_per_litre: price };
+    if (state.ratesReady) row.plan_id = Number(pid) || pid;
+    store.setPrice(row).then(function () {
+      toast(planName(pid) + " rate: " + money(price) + " / litre from " + niceDate(from));
       pForm.elements.price.value = "";
       return refreshPrices();
     }).catch(reportError);
   });
 
-  $("#priceBody").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-delprice]");
-    if (!b) return;
-    if (!confirm("Remove the price starting " + niceDate(b.dataset.delprice) + "? Days from that date will use the previous price.")) return;
-    store.deletePrice(b.dataset.delprice).then(refreshPrices).catch(reportError);
+  planForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = $("#planError"), f = planForm.elements;
+    err.textContent = "";
+    var name = f.name.value.trim(), price = parseFloat(f.price.value);
+    if (!state.ratesReady) { err.textContent = SETUP_MSG; return; }
+    if (!name) { err.textContent = "Enter a name for the group."; f.name.focus(); return; }
+    if (!(price > 0)) { err.textContent = "Enter the price per litre."; f.price.focus(); return; }
+    store.savePlan({ name: name }).then(function (plan) {
+      return store.setPrice({ plan_id: plan.id, effective_from: ALL_FROM, price_per_litre: price });
+    }).then(function () {
+      toast("Rate group “" + name + "” created");
+      planForm.reset();
+      return refreshPrices();
+    }).catch(function (e2) {
+      if (e2 && e2.code === "dupname") { err.textContent = "A group named “" + name + "” already exists."; return; }
+      reportError(e2);
+    });
   });
 
+  // load rate groups, prices and each customer's group
+  function loadRates() {
+    return Promise.all([
+      store.getPrices(),
+      store.getPlans().then(function (r) { state.ratesReady = true; return r; }).catch(function (e) { console.warn(e); state.ratesReady = false; return null; }),
+      store.getCustomerRates().catch(function () { return []; })
+    ]).then(function (res) {
+      state.prices = res[0];
+      state.plans = res[1] && res[1].length ? res[1] : [{ id: DEFAULT_PLAN, name: "Standard" }];
+      setCustRates(res[2]);
+    });
+  }
   function refreshPrices() {
-    return store.getPrices().then(function (list) {
-      state.prices = list;
+    return loadRates().then(function () {
       renderPrices();
       renderDaily();
-      if (state.report.customer && !$("#reportOut").hidden) renderReport();
+      renderCustomers();
+      if (cForm.elements.id.value) renderRateHistory(cForm.elements.id.value);
+      if (state.report.customer && !$("#reportOut").hidden) { renderProfile(); renderReport(); }
       updateBulkPreview();
+      refreshBalances();
     });
   }
 
@@ -1759,10 +2027,9 @@
     pForm.elements.from.value = todayISO();
 
     ensurePrice()
-      .then(function () { return Promise.all([store.getCustomers(), store.getPrices()]); })
+      .then(function () { return Promise.all([store.getCustomers(), loadRates()]); })
       .then(function (res) {
         state.allCustomers = res[0];
-        state.prices = res[1];
         applyBranch(true);
         renderCustomers();
         renderPrices();

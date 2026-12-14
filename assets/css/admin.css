@@ -392,3 +392,33 @@ label .stepper { justify-self: start; }
   .branch-switch span::before { display: none; }
   .live-dot { display: none; }
 }
+
+/* ===== Milk rates: rate groups ===== */
+.stack { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
+.plans { display: grid; gap: .8rem; margin-top: .8rem; }
+.plan { border: 1px solid var(--line); border-radius: 14px; background: var(--white); overflow: hidden; }
+.plan[open] { box-shadow: 0 4px 16px rgba(22, 58, 40, .06); }
+.plan summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name price" "meta price"; gap: .1rem 1rem; align-items: center; padding: .85rem 1rem; background: #F7FBEA; }
+.plan summary::-webkit-details-marker { display: none; }
+.plan__name { grid-area: name; font-weight: 800; color: var(--green-ink); }
+.plan__meta { grid-area: meta; font-size: .82rem; color: var(--muted, #5E6B63); }
+.plan__price { grid-area: price; font-family: var(--font-head); font-size: 1.45rem; color: var(--green-ink); }
+.plan__price small { font-family: inherit; font-size: .8rem; font-weight: 600; color: var(--muted, #5E6B63); }
+.plan .table-wrap { margin: .8rem 1rem 0; }
+.plan__actions { display: flex; gap: 1rem; flex-wrap: wrap; padding: .7rem 1rem .9rem; }
+.rate-help { margin-top: -.35rem; }
+.rate-from { background: #FFF8E1; border: 1.5px dashed #F2C14E; border-radius: 14px; padding: .8rem .9rem .2rem; margin-bottom: .8rem; }
+.rate-from .quick-range { margin: -.2rem 0 .4rem; }
+.rate-hist { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .8rem; margin-bottom: .8rem; background: #FBFCF7; }
+.rate-hist__title { font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--green); margin: 0 0 .3rem; }
+.rate-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.rate-hist li { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.rate-hist li span { font-weight: 700; color: var(--green-ink); }
+.rate-hist li small { color: var(--muted, #5E6B63); flex: 1; }
+.rate-tag { display: inline-block; white-space: nowrap; font-size: .82rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; background: #EEF3E8; color: var(--green-ink); }
+.rate-tag--custom { background: #FFF1C7; color: #7A5300; }
+#view-customers .grid { min-width: 640px; }
+#view-customers .actions { flex-wrap: nowrap; }
+#view-customers .grid td, #view-customers .grid th { padding-left: .55rem; padding-right: .55rem; }
+#view-customers .actions .link-btn { padding-left: .35rem; padding-right: .35rem; }
+.plan summary:hover { background: #F0F7DA; }
