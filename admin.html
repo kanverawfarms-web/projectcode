@@ -86,8 +86,8 @@
 
         <div class="side__group" data-mode="inventory" hidden>
           <p class="side__label">Inventory</p>
-          <button class="tab" data-view="inv-dash"><span class="ico">▦</span>Overview</button>
-          <button class="tab" data-view="inv-add"><span class="ico">📦</span>Curd Purchases</button>
+          <button class="tab" data-view="inv-dash"><span class="ico">▦</span>Inventory Overview</button>
+          <button class="tab" data-view="inv-add"><span class="ico">➕</span>Add Inventory</button>
         </div>
       </nav>
 
@@ -307,6 +307,7 @@
             <p class="hero__kicker" id="iGreet">Good morning</p>
             <h2>Inventory at a glance</h2>
             <p id="iSub">This month</p>
+            <button class="hero__cta" data-goto="inv-add">＋ Add inventory</button>
           </div>
           <div class="range" data-for="inv">
             <div class="range__chips">
@@ -338,7 +339,7 @@
           <div class="kpi">
             <div class="kpi__head"><p>Vendors</p><span class="kpi__ico">🚚</span></div>
             <b class="kpi__big" id="iVendors">0</b>
-            <button class="kpi__link" data-goto="inv-add">Add purchase ›</button>
+            <button class="kpi__link" data-goto="inv-add">Add inventory ›</button>
           </div>
         </div>
 
@@ -354,7 +355,7 @@
         </div>
 
         <div class="panel">
-          <div class="panel__head"><h3>Purchases in this period</h3></div>
+          <div class="panel__head"><h3>Inventory added in this period</h3></div>
           <div class="table-wrap">
             <table class="grid">
               <thead><tr><th>Date</th><th>Item</th><th>Vendor</th><th class="r">Quantity</th><th class="r">Price / unit</th><th class="r">Total</th></tr></thead>
@@ -368,8 +369,8 @@
       <section class="view" id="view-inv-add">
         <div class="split">
           <form class="panel" id="invForm" novalidate>
-            <h2>Add Curd Purchase</h2>
-            <p class="muted small">Curd (or other stock) bought from an outside vendor.</p>
+            <h2>Add Inventory</h2>
+            <p class="muted small">Record curd (or other stock) bought from a vendor: quantity and price.</p>
             <div class="two">
               <label>Date<input type="date" name="date" required /></label>
               <label>Item<input type="text" name="item_name" value="Curd" list="invItemList" autocomplete="off" /><datalist id="invItemList"><option value="Curd"></option></datalist></label>
@@ -390,7 +391,7 @@
 
           <div class="panel">
             <div class="panel__head">
-              <div><h2>Purchases</h2><p class="muted small" id="invDayLbl"></p></div>
+              <div><h2>Inventory added</h2><p class="muted small" id="invDayLbl"></p></div>
               <div class="date-nav">
                 <button class="icon-btn" id="invPrev" aria-label="Previous day">‹</button>
                 <input type="date" id="invDate" aria-label="Purchase date" />

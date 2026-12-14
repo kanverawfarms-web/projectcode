@@ -1526,7 +1526,7 @@
     btn.disabled = true;
     store.addPurchase({ purchase_date: date, item: f.item_name.value.trim() || "Curd", vendor: f.vendor.value.trim(), quantity: c.q, unit: f.unit.value, price_per_unit: c.p, note: f.note.value.trim() || null })
       .then(function () {
-        toast("Purchase saved · " + money(c.total));
+        toast("Inventory saved · " + money(c.total));
         f.quantity.value = ""; f.price.value = ""; f.note.value = "";
         updateInvPreview();
         vendorsLoaded = false;
@@ -1559,7 +1559,7 @@
         return "<tr><td>" + esc(p.item) + "</td><td>" + esc(p.vendor || "—") + '</td><td class="r">' + qtyText(p.quantity, p.unit) + '</td><td class="r">' + money(p.price_per_unit) +
           '</td><td class="r"><b>' + money(p.total) + "</b></td><td>" + esc(p.note || "") +
           '</td><td class="r"><button class="link-btn link-btn--red" data-delinv="' + esc(p.id) + '">Delete</button></td></tr>';
-      }).join("") || '<tr><td colspan="7" class="empty">No purchases on this day.</td></tr>';
+      }).join("") || '<tr><td colspan="7" class="empty">No inventory added on this day.</td></tr>';
       $("#invDayTotal").textContent = money(total);
     }).catch(reportError);
   }
@@ -1575,8 +1575,8 @@
   $("#invNext").addEventListener("click", function () { setInvDate(addDays(state.invDate, 1)); });
   $("#invDayBody").addEventListener("click", function (e) {
     var b = e.target.closest("[data-delinv]");
-    if (!b || !confirm("Delete this purchase?")) return;
-    store.deletePurchase(b.dataset.delinv).then(function () { toast("Purchase deleted"); return loadInvDay(); }).catch(reportError);
+    if (!b || !confirm("Delete this inventory entry?")) return;
+    store.deletePurchase(b.dataset.delinv).then(function () { toast("Inventory entry deleted"); return loadInvDay(); }).catch(reportError);
   });
 
   var invReq = 0;
@@ -1604,14 +1604,14 @@
       $("#iCountNote").textContent = nDays ? "On " + nDays + " day" + (nDays > 1 ? "s" : "") : "";
       $("#iVendors").textContent = Object.keys(vendors).length;
       renderRank($("#invVendors"), Object.keys(vendors).map(function (v) { return { name: v, sub: vendors[v].n + " purchase" + (vendors[v].n > 1 ? "s" : ""), value: vendors[v].value }; })
-        .sort(function (a, b) { return b.value - a.value; }).slice(0, 6), "No purchases in this period");
+        .sort(function (a, b) { return b.value - a.value; }).slice(0, 6), "No inventory added in this period");
       var buckets = buildBuckets(r.from, r.to, items, 1);
       $("#iChartSub").textContent = rangeLabel(r).replace(/^.*· /, "");
-      renderBars($("#invChart"), buckets, ["#2B6E4D"], ["Spent"], "No purchases in this period");
+      renderBars($("#invChart"), buckets, ["#2B6E4D"], ["Spent"], "No inventory added in this period");
       $("#invListBody").innerHTML = rows.slice().reverse().map(function (p) {
         return "<tr><td>" + niceDate(p.purchase_date) + "</td><td>" + esc(p.item) + "</td><td>" + esc(p.vendor || "—") + '</td><td class="r">' + qtyText(p.quantity, p.unit) +
           '</td><td class="r">' + money(p.price_per_unit) + '</td><td class="r"><b>' + money(p.total) + "</b></td></tr>";
-      }).join("") || '<tr><td colspan="6" class="empty">No purchases in this period.</td></tr>';
+      }).join("") || '<tr><td colspan="6" class="empty">No inventory added in this period. Use “Add inventory” to record it.</td></tr>';
     }).catch(reportError);
   }
 
