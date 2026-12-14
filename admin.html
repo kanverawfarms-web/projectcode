@@ -83,6 +83,7 @@
         <div class="side__group" data-mode="sales">
           <p class="side__label">Settings</p>
           <button class="tab" data-view="price"><span class="ico">₹</span>Milk Rates</button>
+          <button class="tab" data-view="groups"><span class="ico">🏷</span>Rate Groups</button>
         </div>
 
         <div class="side__group" data-mode="inventory" hidden>
@@ -695,6 +696,93 @@
               <div class="row-btns">
                 <button class="btn btn--ghost btn--sm" id="seedBtn">Load sample data</button>
                 <button class="btn btn--danger btn--sm" id="resetBtn">Clear all data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== RATE GROUPS: members and prices ===== -->
+      <section class="view" id="view-groups">
+        <p class="form-error groups-setup" id="gSetup" hidden></p>
+        <div class="split split--groups">
+          <div class="stack">
+            <div class="panel">
+              <h2>Rate Groups</h2>
+              <p class="muted small">Choose a group to manage its members and price.</p>
+              <div class="glist" id="gList"></div>
+            </div>
+            <form class="panel" id="gNewForm" novalidate>
+              <h2>Create Group</h2>
+              <label><span>Group name <span class="req">*</span></span><input type="text" name="name" maxlength="40" placeholder="e.g. Apartment" autocomplete="off" /></label>
+              <label><span>Price per litre (₹) <span class="req">*</span></span><input type="number" name="price" min="0" step="0.5" placeholder="e.g. 75" /></label>
+              <p class="form-error" id="gNewError" role="alert"></p>
+              <button class="btn btn--dark btn--block" type="submit">Create group</button>
+            </form>
+          </div>
+
+          <div class="panel gdetail">
+            <div class="panel__head">
+              <div><h2 id="gName">Standard</h2><p class="muted small" id="gMeta"></p></div>
+              <div class="row-btns">
+                <button class="btn btn--ghost btn--sm" type="button" id="gRename">✎ Edit name</button>
+                <button class="btn btn--danger btn--sm" type="button" id="gDelete">Delete group</button>
+              </div>
+            </div>
+
+            <form class="gprice" id="gPriceForm" novalidate>
+              <div class="price-now"><small>Current rate</small><b id="gNow">₹0 / litre</b><span id="gNowHalf" class="muted small"></span></div>
+              <div class="gprice__form">
+                <div class="two">
+                  <label><span>New price per litre (₹) <span class="req">*</span></span><input type="number" name="price" min="0" step="0.5" placeholder="e.g. 82" /></label>
+                  <label><span>Applies from <span class="req">*</span></span><input type="date" name="from" /></label>
+                </div>
+                <div class="quick-range">
+                  <button type="button" class="chip" data-gpf="today">Today</button>
+                  <button type="button" class="chip" data-gpf="month">1st of this month</button>
+                  <button type="button" class="chip" data-gpf="next">1st of next month</button>
+                </div>
+                <p class="form-error" id="gPriceError" role="alert"></p>
+                <button class="btn btn--dark" type="submit">Change price</button>
+              </div>
+            </form>
+            <details class="ghist">
+              <summary>Price history</summary>
+              <div class="table-wrap">
+                <table class="grid"><thead><tr><th>Applies from</th><th class="r">Price / litre</th><th class="r">½ L packet</th><th></th></tr></thead><tbody id="gHistBody"></tbody></table>
+              </div>
+            </details>
+
+            <div class="gsection">
+              <div class="gsection__head">
+                <h3>Members <span class="count" id="gCount">0</span></h3>
+                <input type="search" id="gMemberSearch" class="search" placeholder="Search members…" aria-label="Search members" />
+              </div>
+              <div class="gfrom">
+                <span>Adding or removing members applies from</span>
+                <input type="date" id="gFrom" aria-label="Member changes apply from" />
+                <button type="button" class="chip" data-gmf="today">Today</button>
+                <button type="button" class="chip" data-gmf="month">1st of this month</button>
+                <button type="button" class="chip" data-gmf="next">1st of next month</button>
+              </div>
+              <p class="muted small" id="gStdNote" hidden>Every customer who is not in another group is on Standard. To move someone out of Standard, open the other group and add them there.</p>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Customer</th><th>Location</th><th>Outlet</th><th>In group since</th><th class="r"></th></tr></thead>
+                  <tbody id="gMembers"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="gsection" id="gAddBox">
+              <div class="gsection__head">
+                <h3>Add Members</h3>
+                <input type="search" id="gAddSearch" class="search" placeholder="Search customers to add…" aria-label="Search customers to add" />
+              </div>
+              <div class="gpick" id="gPick"></div>
+              <div class="panel__foot">
+                <span class="muted small" id="gPickCount">0 selected</span>
+                <button class="btn btn--dark" type="button" id="gAddBtn" disabled>Add to group</button>
               </div>
             </div>
           </div>

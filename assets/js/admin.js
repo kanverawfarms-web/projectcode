@@ -632,6 +632,7 @@
     if (view === "report") loadReport();
     if (view === "inv-dash") loadInvDash();
     if (view === "inv-add") loadInvDay();
+    if (view === "groups") renderGroups();
   }
   $$(".tab").forEach(function (t) {
     t.addEventListener("click", function () { go(t.dataset.view); });
@@ -995,7 +996,9 @@
   /* ==========================================================
      CUSTOMER BILL / REPORT
      ========================================================== */
-  function customerLabel(c) { return c.name + " — " + c.phone; }
+  // placeholder numbers (0000000000) are shared, so show the location instead
+  var noPhone = function (p) { return /^0*$/.test(normPhone(p)); };
+  function customerLabel(c) { return c.name + " — " + (noPhone(c.phone) ? (c.location || "no phone") : c.phone); }
 
   function monthRange(offset) {
     var d = new Date(), first = new Date(d.getFullYear(), d.getMonth() + offset, 1), last = new Date(d.getFullYear(), d.getMonth() + offset + 1, 0);
@@ -1010,9 +1013,17 @@
   function resolveCustomer(text) {
     text = text.trim().toLowerCase();
     if (!text) return null;
+    // 1) the exact entry picked from the list
+    var exact = state.customers.filter(function (c) { return customerLabel(c).toLowerCase() === text; });
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return null; // same name and location twice: ask to type more
+    // 2) a real phone number typed on its own
     var digits = normPhone(text);
-    var exact = state.customers.find(function (c) { return customerLabel(c).toLowerCase() === text || (digits.length >= 10 && normPhone(c.phone) === digits); });
-    if (exact) return exact;
+    if (/^[\d\s+()-]+$/.test(text) && digits.length >= 10 && !noPhone(digits)) {
+      var byPhone = state.customers.filter(function (c) { return normPhone(c.phone) === digits; });
+      if (byPhone.length === 1) return byPhone[0];
+    }
+    // 3) part of a name that fits only one customer
     var matches = state.customers.filter(function (c) { return c.name.toLowerCase().indexOf(text) !== -1; });
     return matches.length === 1 ? matches[0] : null;
   }
@@ -1838,7 +1849,7 @@
         '<span class="plan__meta">' + n + " customer" + (n === 1 ? "" : "s") + (next ? " · " + money(next.price_per_litre) + " from " + niceDate(next.effective_from) : "") + "</span>" +
         '<b class="plan__price">' + money(priceOn(p.id, today)) + "<small> / L</small></b></summary>" +
         '<div class="table-wrap"><table class="grid"><thead><tr><th>Applies from</th><th class="r">Price / litre</th><th class="r">½ L packet</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-        '<div class="plan__actions"><button class="link-btn" data-setrate="' + esc(p.id) + '">Change rate</button>' +
+        '<div class="plan__actions"><button class="link-btn" data-setrate="' + esc(p.id) + '">Change rate</button><button class="link-btn" data-members="' + esc(p.id) + '">Members ›</button>' +
         (isDef ? "" : '<button class="link-btn" data-rename="' + esc(p.id) + '">Rename</button><button class="link-btn link-btn--red" data-delplan="' + esc(p.id) + '">Delete group</button>') +
         "</div></details>";
     }).join("");
@@ -1851,6 +1862,7 @@
       if (!confirm("Remove the " + planName(b.dataset.plan) + " rate starting " + fromText(b.dataset.delprice) + "? Days from that date will use the previous rate.")) return;
       store.deletePrice(b.dataset.plan, b.dataset.delprice).then(refreshPrices).catch(reportError);
     }
+    if (b.dataset.members) { state.groupSel = b.dataset.members; state.groupPick = {}; go("groups"); return; }
     if (b.dataset.setrate) {
       planOptions(pForm.elements.plan, b.dataset.setrate);
       updatePriceNow();
@@ -1929,11 +1941,246 @@
       renderDaily();
       renderCustomers();
       if (cForm.elements.id.value) renderRateHistory(cForm.elements.id.value);
+      if (currentView === "groups") renderGroups();
       if (state.report.customer && !$("#reportOut").hidden) { renderProfile(); renderReport(); }
       updateBulkPreview();
       refreshBalances();
     });
   }
+
+  /* ==========================================================
+     RATE GROUPS – members, price and name of each group
+     ========================================================== */
+  var gPriceForm = $("#gPriceForm"), gNewForm = $("#gNewForm");
+  state.groupSel = DEFAULT_PLAN;
+  state.groupPick = {};
+  $("#gFrom").value = todayISO();
+  gPriceForm.elements.from.value = todayISO();
+
+  function outletName(c) { return BRANCHES[branchOf(c)] || ""; }
+  // members of a group: on it today, or joining it on a later date
+  function groupMembers(pid) {
+    var t = todayISO();
+    return state.allCustomers.map(function (c) {
+      var rows = state.custRates[c.id] || [], now = samePlan(planOf(c.id, t), pid), since = null, upcoming = null;
+      if (now) {
+        rows.forEach(function (r) { if (r.effective_from <= t && samePlan(r.plan_id, pid)) since = r.effective_from; });
+        // since = start of the current stretch in this group
+        var cur = null;
+        rows.forEach(function (r) { if (r.effective_from <= t) cur = r; });
+        since = cur && samePlan(cur.plan_id, pid) ? cur.effective_from : ALL_FROM;
+      } else {
+        rows.forEach(function (r) { if (!upcoming && r.effective_from > t && samePlan(r.plan_id, pid)) upcoming = r.effective_from; });
+      }
+      var leaving = null;
+      if (now) rows.forEach(function (r) { if (!leaving && r.effective_from > t && !samePlan(r.plan_id, pid)) leaving = r.effective_from; });
+      return (now || upcoming) ? { c: c, since: now ? since : upcoming, upcoming: !!upcoming, leaving: leaving } : null;
+    }).filter(Boolean).sort(function (a, b) { return a.c.name.localeCompare(b.c.name); });
+  }
+
+  function renderGroups() {
+    if (!planById(state.groupSel)) state.groupSel = DEFAULT_PLAN;
+    var pid = state.groupSel, today = todayISO(), isDef = samePlan(pid, DEFAULT_PLAN);
+    $("#gSetup").hidden = state.ratesReady;
+    $("#gSetup").textContent = state.ratesReady ? "" : "Rate groups need a database update: " + SETUP_MSG;
+
+    // group list
+    $("#gList").innerHTML = state.plans.map(function (p) {
+      var n = groupMembers(p.id).length;
+      return '<button type="button" class="gitem' + (samePlan(p.id, pid) ? " is-on" : "") + '" data-gsel="' + esc(p.id) + '">' +
+        '<span class="gitem__name">' + esc(p.name) + (samePlan(p.id, DEFAULT_PLAN) ? ' <span class="pill pill--saved">Default</span>' : "") + "</span>" +
+        '<span class="gitem__meta">' + n + " member" + (n === 1 ? "" : "s") + "</span>" +
+        '<b class="gitem__price">' + money(priceOn(p.id, today)) + "<small>/L</small></b></button>";
+    }).join("");
+
+    // header + price
+    var list = planPrices(pid), next = list.filter(function (x) { return x.effective_from > today; })[0];
+    $("#gName").textContent = planName(pid);
+    $("#gDelete").hidden = isDef;
+    $("#gNow").textContent = money(priceOn(pid, today)) + " / litre";
+    $("#gNowHalf").textContent = "½ L packet: " + money(priceOn(pid, today) / 2) + (next ? " · changes to " + money(next.price_per_litre) + " from " + niceDate(next.effective_from) : "");
+    var activeFrom = null;
+    list.forEach(function (x) { if (x.effective_from <= today) activeFrom = x.effective_from; });
+    if (!activeFrom && list.length) activeFrom = list[0].effective_from;
+    $("#gHistBody").innerHTML = list.slice().reverse().map(function (x) {
+      var tag = x.effective_from === activeFrom ? ' <span class="pill pill--saved">Current</span>' : x.effective_from > today ? ' <span class="pill pill--new">Upcoming</span>' : "";
+      return "<tr><td>" + (x.effective_from <= ALL_FROM ? "From the start" : niceDate(x.effective_from)) + tag + '</td><td class="r"><b>' + money(x.price_per_litre) + '</b></td><td class="r">' + money(x.price_per_litre / 2) +
+        '</td><td class="r">' + (list.length > 1 ? '<button type="button" class="link-btn link-btn--red" data-gdelprice="' + esc(x.effective_from) + '">Remove</button>' : "") + "</td></tr>";
+    }).join("") || '<tr><td colspan="4" class="empty">No price set.</td></tr>';
+
+    // members
+    var members = groupMembers(pid), term = $("#gMemberSearch").value.trim().toLowerCase();
+    $("#gCount").textContent = members.length;
+    $("#gMeta").textContent = members.length + " member" + (members.length === 1 ? "" : "s") + " across both outlets" + (isDef ? " · default group for every customer" : "");
+    $("#gStdNote").hidden = !isDef;
+    var shown = members.filter(function (m) { return !term || [m.c.name, m.c.phone, m.c.location].join(" ").toLowerCase().indexOf(term) !== -1; });
+    $("#gMembers").innerHTML = shown.map(function (m) {
+      var sinceTxt = m.upcoming ? '<span class="pill pill--new">Joins ' + niceDate(m.since) + "</span>" : (m.since <= ALL_FROM ? "From the start" : niceDate(m.since));
+      if (m.leaving) sinceTxt += '<span class="cust-sub">leaves ' + niceDate(m.leaving) + "</span>";
+      return '<tr><td><span class="cust-name">' + esc(m.c.name) + '</span><span class="cust-sub">' + esc(noPhone(m.c.phone) ? "no phone" : m.c.phone) + "</span></td>" +
+        "<td>" + esc(m.c.location || "—") + "</td><td>" + esc(outletName(m.c)) + "</td><td>" + sinceTxt + "</td>" +
+        '<td class="r">' + (isDef ? "" : '<button type="button" class="link-btn link-btn--red" data-gremove="' + esc(m.c.id) + '">Remove</button>') + "</td></tr>";
+    }).join("") || '<tr><td colspan="5" class="empty">' + (members.length ? "No member matches “" + esc(term) + "”." : "No members yet. Add customers below.") + "</td></tr>";
+
+    // add members: everyone not in this group
+    var inGroup = {};
+    members.forEach(function (m) { inGroup[m.c.id] = 1; });
+    var aterm = $("#gAddSearch").value.trim().toLowerCase();
+    var cands = state.allCustomers.filter(function (c) { return !inGroup[c.id]; })
+      .filter(function (c) { return !aterm || [c.name, c.phone, c.location, outletName(c)].join(" ").toLowerCase().indexOf(aterm) !== -1; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+    Object.keys(state.groupPick).forEach(function (id) { if (inGroup[id]) delete state.groupPick[id]; });
+    $("#gPick").innerHTML = cands.map(function (c) {
+      var cp = planOf(c.id, today);
+      return '<label class="gpick__row"><input type="checkbox" data-gpick="' + esc(c.id) + '"' + (state.groupPick[c.id] ? " checked" : "") + " />" +
+        '<span class="gpick__who"><b>' + esc(c.name) + "</b><small>" + esc([noPhone(c.phone) ? "" : c.phone, c.location, outletName(c)].filter(Boolean).join(" · ")) + "</small></span>" +
+        '<span class="rate-tag' + (samePlan(cp, DEFAULT_PLAN) ? "" : " rate-tag--custom") + '">' + esc(planName(cp)) + " · " + money(priceOn(cp, today)) + "/L</span></label>";
+    }).join("") || '<p class="muted small gpick__empty">' + (state.allCustomers.length ? "Every customer is already in this group." : "No customers yet.") + "</p>";
+    updatePickCount();
+  }
+  function updatePickCount() {
+    var n = Object.keys(state.groupPick).length;
+    $("#gPickCount").textContent = n + " selected";
+    $("#gAddBtn").disabled = !n;
+    $("#gAddBtn").textContent = n ? "Add " + n + " to " + planName(state.groupSel) : "Add to group";
+  }
+
+  $("#gList").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-gsel]");
+    if (!b) return;
+    state.groupSel = b.dataset.gsel;
+    state.groupPick = {};
+    $("#gMemberSearch").value = ""; $("#gAddSearch").value = "";
+    renderGroups();
+    // on phones the details sit below the list: bring them into view
+    if (window.innerWidth <= 1100) $(".gdetail").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("#gMemberSearch").addEventListener("input", renderGroups);
+  $("#gAddSearch").addEventListener("input", renderGroups);
+  $("#gPick").addEventListener("change", function (e) {
+    var cb = e.target.closest("[data-gpick]");
+    if (!cb) return;
+    if (cb.checked) state.groupPick[cb.dataset.gpick] = 1; else delete state.groupPick[cb.dataset.gpick];
+    updatePickCount();
+  });
+  $("#view-groups").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-gmf]");
+    if (b) $("#gFrom").value = quickDate(b.dataset.gmf);
+    var p = e.target.closest("[data-gpf]");
+    if (p) gPriceForm.elements.from.value = quickDate(p.dataset.gpf);
+  });
+  function needRates() { if (!state.ratesReady) { toast(SETUP_MSG, true); return true; } return false; }
+  function gFromDate() {
+    var d = $("#gFrom").value;
+    if (!d) { toast("Choose the date the change applies from.", true); $("#gFrom").focus(); }
+    return d;
+  }
+  function runAll(list, fn) { return list.reduce(function (p, x) { return p.then(function () { return fn(x); }); }, Promise.resolve()); }
+
+  // add members
+  $("#gAddBtn").addEventListener("click", function () {
+    if (needRates()) return;
+    var ids = Object.keys(state.groupPick), pid = state.groupSel, from = gFromDate();
+    if (!ids.length || !from) return;
+    if (!confirm("Move " + ids.length + " customer" + (ids.length === 1 ? "" : "s") + " to " + planName(pid) + " (" + money(priceOn(pid, from)) + "/L) from " + niceDate(from) + "?\nMilk before that date keeps the old rate.")) return;
+    var btn = this; btn.disabled = true;
+    runAll(ids, function (id) { return store.setCustomerRate({ customer_id: id, effective_from: from, plan_id: Number(pid) || pid }); })
+      .then(function () { toast(ids.length + " added to " + planName(pid)); state.groupPick = {}; return refreshPrices(); })
+      .catch(reportError).then(function () { updatePickCount(); });
+  });
+
+  // remove a member (back to Standard from the chosen date; a future join is simply cancelled)
+  $("#gMembers").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-gremove]");
+    if (!b || needRates()) return;
+    var pid = state.groupSel, m = groupMembers(pid).filter(function (x) { return x.c.id === b.dataset.gremove; })[0];
+    if (!m) return;
+    var job;
+    if (m.upcoming) {
+      if (!confirm("Cancel " + m.c.name + "'s move to " + planName(pid) + " on " + niceDate(m.since) + "?")) return;
+      job = store.deleteCustomerRate(m.c.id, m.since);
+    } else {
+      var from = gFromDate();
+      if (!from) return;
+      if (from <= m.since && m.since > ALL_FROM) {
+        if (!confirm("Take " + m.c.name + " out of " + planName(pid) + " completely? They joined on " + niceDate(m.since) + ", so that change is removed.")) return;
+        job = store.deleteCustomerRate(m.c.id, m.since);
+      } else {
+        if (!confirm("Remove " + m.c.name + " from " + planName(pid) + " from " + niceDate(from) + "?\nThey go back to the Standard rate (" + money(priceOn(DEFAULT_PLAN, from)) + "/L) from that date.")) return;
+        job = store.setCustomerRate({ customer_id: m.c.id, effective_from: from, plan_id: DEFAULT_PLAN });
+      }
+    }
+    job.then(function () { toast(m.c.name + " removed from " + planName(pid)); return refreshPrices(); }).catch(reportError);
+  });
+
+  // change the group's price
+  gPriceForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = $("#gPriceError"), pid = state.groupSel;
+    err.textContent = "";
+    var price = parseFloat(gPriceForm.elements.price.value), from = gPriceForm.elements.from.value;
+    if (!(price > 0)) { err.textContent = "Enter a price greater than 0."; gPriceForm.elements.price.focus(); return; }
+    if (!from) { err.textContent = "Choose the date the price applies from."; return; }
+    var n = groupMembers(pid).length;
+    if (!confirm("Set the " + planName(pid) + " rate to " + money(price) + " per litre from " + niceDate(from) + "?\nThis applies to " + n + " member" + (n === 1 ? "" : "s") + ".")) return;
+    var row = { effective_from: from, price_per_litre: price };
+    if (state.ratesReady) row.plan_id = Number(pid) || pid;
+    store.setPrice(row).then(function () {
+      toast(planName(pid) + " rate: " + money(price) + " / litre from " + niceDate(from));
+      gPriceForm.elements.price.value = "";
+      return refreshPrices();
+    }).catch(reportError);
+  });
+  $("#gHistBody").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-gdelprice]");
+    if (!b) return;
+    var pid = state.groupSel;
+    if (!confirm("Remove the " + planName(pid) + " price starting " + fromText(b.dataset.gdelprice) + "? Days from that date will use the previous price.")) return;
+    store.deletePrice(pid, b.dataset.gdelprice).then(refreshPrices).catch(reportError);
+  });
+
+  // edit name / delete group
+  $("#gRename").addEventListener("click", function () {
+    if (needRates()) return;
+    var pid = state.groupSel, name = prompt("Group name:", planName(pid));
+    if (!name || !name.trim() || name.trim() === planName(pid)) return;
+    store.savePlan({ id: pid, name: name }).then(function () { toast("Group renamed to " + name.trim()); return refreshPrices(); })
+      .catch(function (err) { if (err && err.code === "dupname") toast("A group with that name already exists.", true); else reportError(err); });
+  });
+  $("#gDelete").addEventListener("click", function () {
+    if (needRates()) return;
+    var pid = state.groupSel;
+    var used = Object.keys(state.custRates).some(function (cid) { return state.custRates[cid].some(function (r) { return samePlan(r.plan_id, pid); }); });
+    if (used) { toast("This group has (or had) members. Remove them first: each customer's past milk was billed at this group's rate.", true); return; }
+    if (!confirm("Delete the “" + planName(pid) + "” rate group?")) return;
+    store.deletePlan(pid).then(function () { toast("Group deleted"); state.groupSel = DEFAULT_PLAN; return refreshPrices(); })
+      .catch(function (err) { if (err && err.code === "inuse") toast("Customers are still linked to this group.", true); else reportError(err); });
+  });
+
+  // create a group
+  gNewForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = $("#gNewError"), f = gNewForm.elements;
+    err.textContent = "";
+    var name = f.name.value.trim(), price = parseFloat(f.price.value);
+    if (!state.ratesReady) { err.textContent = SETUP_MSG; return; }
+    if (!name) { err.textContent = "Enter a name for the group."; f.name.focus(); return; }
+    if (!(price > 0)) { err.textContent = "Enter the price per litre."; f.price.focus(); return; }
+    var created;
+    store.savePlan({ name: name }).then(function (plan) {
+      created = plan;
+      return store.setPrice({ plan_id: plan.id, effective_from: ALL_FROM, price_per_litre: price });
+    }).then(function () {
+      toast("Group “" + name + "” created. Now add its members.");
+      gNewForm.reset();
+      state.groupSel = created.id;
+      state.groupPick = {};
+      return refreshPrices();
+    }).catch(function (e2) {
+      if (e2 && e2.code === "dupname") { err.textContent = "A group named “" + name + "” already exists."; return; }
+      reportError(e2);
+    });
+  });
 
   /* ==========================================================
      DEMO DATA (browser mode only)

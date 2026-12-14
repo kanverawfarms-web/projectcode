@@ -422,3 +422,41 @@ label .stepper { justify-self: start; }
 #view-customers .grid td, #view-customers .grid th { padding-left: .55rem; padding-right: .55rem; }
 #view-customers .actions .link-btn { padding-left: .35rem; padding-right: .35rem; }
 .plan summary:hover { background: #F0F7DA; }
+
+/* ---------- Rate Groups ---------- */
+.split--groups { grid-template-columns: 340px minmax(0, 1fr); }
+.groups-setup { margin-bottom: 1rem; }
+.glist { display: grid; gap: .55rem; margin-top: .8rem; }
+.gitem { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name price" "meta price"; gap: .1rem .8rem; align-items: center; text-align: left; width: 100%; padding: .75rem .95rem; border: 1px solid var(--line); border-radius: 14px; background: var(--white); font: inherit; color: var(--green-ink); cursor: pointer; }
+.gitem:hover { background: #F0F7DA; }
+.gitem.is-on { background: var(--lime); border: 2px solid var(--green-deep); padding: calc(.75rem - 1px) calc(.95rem - 1px); }
+.gitem__name { grid-area: name; font-weight: 700; }
+.gitem__meta { grid-area: meta; font-size: .82rem; color: var(--muted, #5b6b60); }
+.gitem__price { grid-area: price; font-family: var(--font-head); font-size: 1.2rem; white-space: nowrap; }
+.gitem__price small { font-size: .75rem; font-weight: 600; }
+.gdetail .panel__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .8rem; margin-bottom: 1rem; }
+.gdetail .panel__head h2 { margin: 0; }
+.gprice { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.gprice .price-now span { display: block; margin-top: .2rem; }
+.gprice__form .quick-range { margin: .2rem 0 .6rem; }
+.ghist { margin: .9rem 0 0; }
+.ghist summary { cursor: pointer; font-weight: 700; color: var(--green); }
+.ghist .table-wrap { margin-top: .6rem; }
+.gsection { border-top: 1px solid var(--line); margin-top: 1.3rem; padding-top: 1.1rem; }
+.gsection__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .7rem; }
+.gsection__head h3 { margin: 0; display: flex; align-items: center; gap: .5rem; }
+.gsection__head .search { max-width: 280px; flex: 1 1 200px; }
+.gfrom { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; background: #F7FBEA; border: 1px dashed var(--line); border-radius: 12px; padding: .6rem .8rem; margin-bottom: .8rem; font-size: .9rem; font-weight: 600; }
+.gfrom input[type=date] { width: auto; padding: .35rem .5rem; }
+.gpick { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.gpick__row { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); cursor: pointer; margin: 0; }
+.gpick__row:last-child { border-bottom: 0; }
+.gpick__row:hover { background: #F7FBEA; }
+.gpick__row input { width: 18px; height: 18px; flex: none; accent-color: var(--green); }
+.gpick__who { flex: 1; min-width: 0; }
+.gpick__who b, .gpick__who small { display: block; }
+.gpick__who small { color: var(--muted, #5b6b60); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpick__empty { padding: 1rem; margin: 0; }
+#gAddBox .panel__foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .8rem; }
+@media (max-width: 1100px) { .split--groups { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .gprice { grid-template-columns: minmax(0, 1fr); } .gpick__row .rate-tag { display: none; } }
