@@ -121,8 +121,6 @@ p { margin: 0 0 1em; }
 .brand--logo:hover .brand__img { transform: rotate(-3deg) scale(1.04); }
 .footer__logos { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .footer__logo { display: block; height: 110px; width: auto; }
-.footer__a2 { display: inline-flex; line-height: 0; background: var(--white); border-radius: 20px; padding: 8px 12px; }
-.footer__a2-img { display: block; height: 80px; width: auto; }
 
 .nav { display: flex; }
 .nav a + a { margin-left: 1.8rem; }
