@@ -28,6 +28,16 @@
         <path d="M38 88c4-8 20-8 24 0s-4 14-12 14-16-6-12-14z" fill="#FFFFFF" stroke="#1F5139" stroke-width="2.5"/>
         <path d="M30 40c6-3 10-3 14 0" stroke="#E9EEE7" stroke-width="4" stroke-linecap="round" fill="none"/>
       </symbol>
+      <!-- Farm bottle: Kanve'RAW Farms logo on the label (label colour via --lbl, cap via --cap) -->
+      <symbol id="i-bottle-brand" viewBox="0 0 100 160">
+        <ellipse cx="50" cy="154" rx="34" ry="5" fill="#000" opacity=".12"/>
+        <path d="M34 8h32v20l12 20v92a12 12 0 0 1-12 12H34a12 12 0 0 1-12-12V48l12-20z" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
+        <rect x="31" y="0" width="38" height="14" rx="4" style="fill:var(--cap,#2B6E4D)" stroke="#1F5139" stroke-width="3"/>
+        <path d="M22 62h56v62H22z" style="fill:var(--lbl,#DFF76A)" stroke="#1F5139" stroke-width="3"/>
+        <rect x="25" y="68" width="50" height="38" rx="5" fill="#FFFFFF" opacity=".85"/>
+        <image href="assets/img/logo-farms.png" x="25" y="68" width="50" height="38" preserveAspectRatio="xMidYMid meet"/>
+        <path d="M30 40c6-3 10-3 14 0" stroke="#E9EEE7" stroke-width="4" stroke-linecap="round" fill="none"/>
+      </symbol>
       <!-- Clay pot of curd -->
       <symbol id="i-curd" viewBox="0 0 100 160">
         <ellipse cx="50" cy="152" rx="38" ry="6" fill="#000" opacity=".12"/>
@@ -111,7 +121,6 @@
           <a href="#products">Products</a>
           <a href="#order">How to Order</a>
           <a href="#app">App</a>
-          <a href="#licenses">Licences</a>
           <a href="#contact">Contact</a>
         </nav>
 
@@ -157,7 +166,7 @@
       <!-- product showcase -->
       <div class="container showcase" aria-label="Our products">
         <div class="show-card show-card--tilt-l" style="--bg:#E3F0F7">
-          <svg class="show-ico" style="--lbl:#BFE0F2;--cap:#1F5139"><use href="#i-bottle"/></svg>
+          <svg class="show-ico" style="--lbl:#BFE0F2;--cap:#1F5139" role="img" aria-label="Kanve'RAW Farms buffalo milk bottle"><use href="#i-bottle-brand"/></svg>
           <b>Buffalo Milk</b><small>₹90 / L</small>
         </div>
         <div class="show-card show-card--photo" style="--bg:#FFF3D6">
@@ -255,7 +264,7 @@
 
         <div class="products" id="productGrid">
           <article class="product" data-cat="milk">
-            <div class="product__media" style="--bg:#E3F0F7"><span class="tag tag--red">Best seller</span><svg style="--lbl:#BFE0F2;--cap:#1F5139"><use href="#i-bottle"/></svg></div>
+            <div class="product__media" style="--bg:#E3F0F7"><span class="tag tag--red">Best seller</span><svg style="--lbl:#BFE0F2;--cap:#1F5139" role="img" aria-label="Kanve'RAW Farms buffalo milk bottle"><use href="#i-bottle-brand"/></svg></div>
             <div class="product__body">
               <h3>Buffalo Milk</h3>
               <p>Rich, creamy milk from our own buffaloes. Good for tea, sweets and thick curd.</p>
@@ -310,7 +319,7 @@
           </article>
 
           <article class="product" data-cat="milk">
-            <div class="product__media" style="--bg:#F6E8D2"><svg style="--lbl:#E9C48A;--cap:#B9772B"><use href="#i-bottle"/></svg></div>
+            <div class="product__media" style="--bg:#F6E8D2"><svg style="--lbl:#E9C48A;--cap:#B9772B" role="img" aria-label="Kanve'RAW Farms badam milk bottle"><use href="#i-bottle-brand"/></svg></div>
             <div class="product__body">
               <h3>Badam Milk</h3>
               <p>Chilled milk with ground almonds, saffron and cardamom.</p>
@@ -545,59 +554,6 @@
       </div>
     </div>
 
-    <!-- ============ LICENSES ============ -->
-    <section class="section" id="licenses">
-      <div class="container">
-        <div class="section__head">
-          <span class="kicker">Licences &amp; registrations</span>
-          <h2>Fully Licensed, <em>Fully Transparent</em></h2>
-          <p>Our certificates are on display at the farm outlet. You can verify each one on the official government portals.</p>
-        </div>
-        <div class="licenses">
-          <div class="license">
-            <div class="license__seal">FSSAI</div>
-            <h3>Food Safety Licence</h3>
-            <dl>
-              <div><dt>Licence No.</dt><dd>1XXXXXXXXXXXXX</dd></div>
-              <div><dt>Category</dt><dd>Dairy – Manufacturer</dd></div>
-              <div><dt>Valid until</dt><dd>DD/MM/YYYY</dd></div>
-            </dl>
-            <a href="https://foscos.fssai.gov.in/" target="_blank" rel="noopener" class="link-arrow">Verify on FoSCoS →</a>
-          </div>
-          <div class="license">
-            <div class="license__seal license__seal--red">TL</div>
-            <h3>Trade Licence</h3>
-            <dl>
-              <div><dt>Licence No.</dt><dd>TL/XXXX/2026</dd></div>
-              <div><dt>Issued by</dt><dd>Municipal Corporation</dd></div>
-              <div><dt>Valid until</dt><dd>DD/MM/YYYY</dd></div>
-            </dl>
-            <span class="muted small">Copy available on request</span>
-          </div>
-          <div class="license">
-            <div class="license__seal license__seal--lime">GST</div>
-            <h3>GST Registration</h3>
-            <dl>
-              <div><dt>GSTIN</dt><dd>XXAAAAA0000A1Z5</dd></div>
-              <div><dt>Business</dt><dd>Kanveraw Farms</dd></div>
-              <div><dt>Status</dt><dd>Active</dd></div>
-            </dl>
-            <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener" class="link-arrow">Verify on GST portal →</a>
-          </div>
-          <div class="license">
-            <div class="license__seal license__seal--leaf">VET</div>
-            <h3>Animal Health</h3>
-            <dl>
-              <div><dt>Vet partner</dt><dd>Dr. [Name], B.V.Sc.</dd></div>
-              <div><dt>Check-ups</dt><dd>Monthly</dd></div>
-              <div><dt>Vaccination</dt><dd>FMD, HS, BQ</dd></div>
-            </dl>
-            <span class="muted small">Records available at the farm</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ LOCATION ============ -->
     <section class="section section--white" id="location">
       <div class="container location">
@@ -701,7 +657,7 @@
         </div>
         <div>
           <h4>Quick links</h4>
-          <ul><li><a href="#order">How to order</a></li><li><a href="#app">Our app</a></li><li><a href="#licenses">Licences</a></li><li><a href="#faq">FAQs</a></li></ul>
+          <ul><li><a href="#order">How to order</a></li><li><a href="#app">Our app</a></li><li><a href="#faq">FAQs</a></li></ul>
         </div>
         <div>
           <h4>Reach us</h4>
@@ -715,7 +671,7 @@
       </div>
       <div class="container footer__bottom">
         <span>© <span id="year">2026</span> Kanveraw Farms. All rights reserved. · <a href="admin.html" class="footer__admin">Admin</a></span>
-        <span>FSSAI Lic. No. 1XXXXXXXXXXXXX · GSTIN XXAAAAA0000A1Z5</span>
+        <span>FSSAI Lic. No. 1XXXXXXXXXXXXX</span>
       </div>
     </div>
   </footer>
