@@ -91,17 +91,18 @@ p { margin: 0 0 1em; }
    [farm logo]  [ lime menu bar ] — the logo sits on the green band,
    never inside the menu bar, and stay visible while scrolling. */
 .header {
-  position: sticky; top: 0; z-index: 50; height: 96px; margin-bottom: -96px; padding: 0 16px;
+  /* relative first: older Safari (iPad) without sticky still layers the header above the hero */
+  position: relative; position: -webkit-sticky; position: sticky; top: 0; z-index: 50; height: 96px; margin-bottom: -96px; padding: 0 16px;
   background: var(--green); border-bottom: 2px solid var(--green-deep); transition: box-shadow .3s;
 }
 .header.is-scrolled { box-shadow: 0 10px 28px rgba(22, 58, 40, .28); }
 .header__inner {
   max-width: 1400px; height: 100%; margin: 0 auto;
-  display: flex; align-items: center; gap: 16px;
+  display: flex; align-items: center;
 }
 .header__bar {
   flex: 1; min-width: 0; background: var(--lime); border-radius: 999px;
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem .6rem .5rem 1.6rem;
+  display: flex; align-items: center; justify-content: space-between; padding: .5rem .6rem .5rem 1.6rem;
   border: 2px solid var(--green-deep); box-shadow: var(--pop);
 }
 .brand {
@@ -115,7 +116,7 @@ p { margin: 0 0 1em; }
 .brand--light:hover { color: var(--lime); }
 
 /* Logos: farm logo (left) and A2 buffalo milk logo (right) */
-.brand--logo { display: inline-flex; align-items: center; line-height: 0; flex-shrink: 0; }
+.brand--logo { display: inline-flex; align-items: center; line-height: 0; flex-shrink: 0; margin-right: 16px; }
 .brand__img { display: block; height: 78px; width: auto; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .25)); transition: transform .2s; }
 .brand--logo:hover .brand__img { transform: rotate(-3deg) scale(1.04); }
 .footer__logos { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -123,14 +124,18 @@ p { margin: 0 0 1em; }
 .footer__a2 { display: inline-flex; line-height: 0; background: var(--white); border-radius: 20px; padding: 8px 12px; }
 .footer__a2-img { display: block; height: 80px; width: auto; }
 
-.nav { display: flex; gap: 1.8rem; }
+.nav { display: flex; }
+.nav a + a { margin-left: 1.8rem; }
+.header__bar > .header__cta { margin-left: 1rem; }
 .nav a, .header__cta .btn, .admin-link { white-space: nowrap; }
 .nav a { color: var(--green-ink); font-weight: 600; font-size: .98rem; position: relative; padding: .2rem 0; }
 .nav a::after { content: ""; position: absolute; left: 50%; bottom: -3px; width: 0; height: 2px; background: var(--green); transition: width .2s, left .2s; border-radius: 2px; }
 .nav a:hover::after, .nav a.is-current::after { width: 100%; left: 0; }
-.header__cta { display: flex; align-items: center; gap: .6rem; }
+.header__cta { display: flex; align-items: center; }
+.header__cta > * + * { margin-left: .6rem; }
 
-.nav-toggle { display: none; width: 44px; height: 44px; border: 2px solid var(--green-deep); border-radius: 50%; background: var(--white); cursor: pointer; padding: 0; flex-direction: column; justify-content: center; align-items: center; gap: 4px; }
+.nav-toggle { display: none; width: 44px; height: 44px; border: 2px solid var(--green-deep); border-radius: 50%; background: var(--white); cursor: pointer; padding: 0; flex-direction: column; justify-content: center; align-items: center; }
+.nav-toggle span + span { margin-top: 4px; }
 .nav-toggle span { width: 18px; height: 2px; background: var(--green-ink); border-radius: 2px; transition: transform .2s, opacity .2s; }
 .nav-toggle[aria-expanded="true"] span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
 .nav-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
@@ -542,7 +547,7 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
-  .nav { gap: 1.2rem; }
+  .nav a + a { margin-left: 1.2rem; }
   .admin-link span { display: none; }
   .header .admin-link { width: 40px; padding: 0; justify-content: center; }
   .brand__img { height: 70px; }
@@ -562,6 +567,8 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   }
   .nav.is-open { opacity: 1; visibility: visible; transform: none; }
   .nav a { padding: .8rem 0; border-bottom: 1px dashed rgba(22, 58, 40, .25); font-size: 1.05rem; }
+  .nav a + a { margin-left: 0; }
+  .header__bar > .header__cta { margin-left: 0; }
   .nav a:last-child { border-bottom: 0; }
   .nav a::after { display: none; }
   .nav-toggle { display: flex; }
@@ -591,7 +598,7 @@ a.c-card:hover { background: var(--lime); transform: translateY(-3px); color: va
   .header__bar { padding: .35rem; }
   .brand { font-size: 1.4rem; }
   .brand__img { height: 58px; }
-  .header__inner { gap: 10px; }
+  .brand--logo { margin-right: 10px; }
   .header__cta .btn { display: none; }
   .hero { padding-top: 130px; }
   .hero__seal { display: none; }
