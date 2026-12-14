@@ -95,7 +95,7 @@
       },
       saveCustomer: function (c) {
         var phone = normPhone(c.phone);
-        var dup = db.customers.some(function (x) { return normPhone(x.phone) === phone && branchOf(x) === branchOf(c) && x.id !== c.id; });
+        var dup = !/^0*$/.test(phone) && db.customers.some(function (x) { return normPhone(x.phone) === phone && branchOf(x) === branchOf(c) && x.id !== c.id; });
         if (dup) return Promise.reject({ code: "duplicate" });
         if (c.id) {
           db.customers = db.customers.map(function (x) { return x.id === c.id ? Object.assign({}, x, c) : x; });

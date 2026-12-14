@@ -38,11 +38,13 @@ begin
   end if;
 end $$;
 
--- One customer per phone number within an outlet.
+-- One customer per phone number within an outlet. Placeholder numbers made of
+-- zeros (e.g. 0000000000, used when the real number is unknown) may repeat.
 -- If this fails with "could not create unique index", two customers share a number:
 --   select branch, phone, string_agg(name, ', ') from public.customers group by branch, phone having count(*) > 1;
 drop index if exists public.customers_phone_unique;
-create unique index if not exists customers_branch_phone_unique on public.customers (branch, phone);
+drop index if exists public.customers_branch_phone_unique;
+create unique index customers_branch_phone_unique on public.customers (branch, phone) where phone !~ '^0*$';
 create index if not exists customers_branch_idx on public.customers (branch);
 
 -- 3) Paid sales: milk sold for cash / UPI at an outlet (no customer details)

@@ -16,7 +16,7 @@ create table if not exists public.customers (
   created_at  timestamptz not null default now()
 );
 create unique index if not exists customers_email_unique on public.customers (lower(email));
-create unique index if not exists customers_branch_phone_unique on public.customers (branch, phone);
+create unique index if not exists customers_branch_phone_unique on public.customers (branch, phone) where phone !~ '^0*$'; -- zeros = placeholder, may repeat
 create index if not exists customers_name_idx on public.customers (lower(name));
 
 -- 2) Daily milk entries: number of ½ L and 1 L packets per customer per day
