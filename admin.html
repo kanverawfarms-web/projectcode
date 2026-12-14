@@ -178,17 +178,20 @@
           <div class="panel__head">
             <div>
               <h2>Customer Bill &amp; History</h2>
-              <p class="muted">Pick a customer and a date range to see the milk they took, the rate for each day and the total amount.</p>
+              <p class="muted">Choose one date or a date range. Leave Customer empty to see <b>all customers</b>, or pick one customer for their own bill.</p>
             </div>
           </div>
           <div class="report-filters">
             <label>Customer
-              <input list="customerList" id="reportCustomer" placeholder="Type a name to search…" autocomplete="off" />
+              <input list="customerList" id="reportCustomer" placeholder="All customers (type a name for one)" autocomplete="off" />
               <datalist id="customerList"></datalist>
             </label>
             <label>From<input type="date" id="reportFrom" /></label>
             <label>To<input type="date" id="reportTo" /></label>
             <div class="quick-range">
+              <button class="chip" data-range="all" id="allCustomersBtn" hidden>👥 All customers</button>
+              <button class="chip" data-range="today">Today</button>
+              <button class="chip" data-range="yesterday">Yesterday</button>
               <button class="chip" data-range="month">This month</button>
               <button class="chip" data-range="last">Last month</button>
               <button class="chip" data-range="next5">Next 5 days</button>
@@ -251,7 +254,51 @@
             </form>
           </div>
         </div>
-        <div class="empty panel" id="reportEmpty"><p>Select a customer to see their bill.</p></div>
+        <!-- All customers for the chosen date(s) -->
+        <div id="reportAll" hidden>
+          <div class="panel all-head">
+            <div>
+              <h3 id="aTitle">All customers</h3>
+              <p class="muted" id="aRange"></p>
+            </div>
+            <button class="btn btn--ghost btn--sm" id="printAll">🖨️ Print</button>
+          </div>
+
+          <div class="bill-summary bill-summary--all">
+            <div class="stat"><small>Customers</small><b id="aCustomers">0</b></div>
+            <div class="stat"><small>Deliveries</small><b id="aDeliveries">0</b></div>
+            <div class="stat"><small>½ L packets</small><b id="aHalf">0</b></div>
+            <div class="stat"><small>1 L packets</small><b id="aOne">0</b></div>
+            <div class="stat"><small>Total milk</small><b id="aLitres">0 L</b></div>
+            <div class="stat stat--green"><small>Total amount</small><b id="aAmount">₹0</b></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h3>Customer-wise bill</h3>
+              <p class="muted small">Click a customer to open their full bill.</p>
+            </div>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Customer</th><th>Phone</th><th class="c">Days</th><th class="c">½ L</th><th class="c">1 L</th><th class="r">Litres</th><th class="r">Amount</th></tr></thead>
+                <tbody id="allCustBody"></tbody>
+                <tfoot><tr><td colspan="2"><b>Total</b></td><td class="c" id="afDays">0</td><td class="c" id="afHalf">0</td><td class="c" id="afOne">0</td><td class="r" id="afLitres">0 L</td><td class="r" id="afAmount">₹0</td></tr></tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head"><h3>Day-wise details</h3></div>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Date</th><th>Customer</th><th class="c">½ L</th><th class="c">1 L</th><th class="r">Litres</th><th class="r">Rate / L</th><th class="r">Amount</th></tr></thead>
+                <tbody id="allDayBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="empty panel" id="reportEmpty"><p>Choose a date or date range to see the bill.</p></div>
       </section>
 
       <!-- ===== PRICE ===== -->

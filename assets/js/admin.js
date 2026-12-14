@@ -110,6 +110,16 @@
         out.sort(function (a, b) { return a.delivery_date < b.delivery_date ? -1 : 1; });
         return Promise.resolve(out);
       },
+      // every customer's entries between two dates (inclusive)
+      getEntriesInRange: function (from, to) {
+        var out = [];
+        Object.keys(db.entries).forEach(function (k) {
+          var e = db.entries[k];
+          if (e.delivery_date >= from && e.delivery_date <= to) out.push(e);
+        });
+        out.sort(function (a, b) { return a.delivery_date < b.delivery_date ? -1 : a.delivery_date > b.delivery_date ? 1 : 0; });
+        return Promise.resolve(out);
+      },
       upsertEntries: function (list) {
         list.forEach(function (e) {
           var k = ek(e.customer_id, e.delivery_date);
@@ -193,6 +203,23 @@
       getEntriesForCustomer: function (cid, from, to) {
         return sb.from("deliveries").select("customer_id, delivery_date, half_qty, one_qty")
           .eq("customer_id", cid).gte("delivery_date", from).lte("delivery_date", to).order("delivery_date").then(check);
+      },
+      // every customer's entries between two dates; fetched in pages because
+      // Supabase returns at most 1000 rows per request
+      getEntriesInRange: function (from, to) {
+        var PAGE = 1000, all = [];
+        function page(start) {
+          return sb.from("deliveries").select("customer_id, delivery_date, half_qty, one_qty")
+            .gte("delivery_date", from).lte("delivery_date", to)
+            .order("delivery_date").order("id")
+            .range(start, start + PAGE - 1)
+            .then(check)
+            .then(function (rows) {
+              all = all.concat(rows);
+              return rows.length === PAGE ? page(start + PAGE) : all;
+            });
+        }
+        return page(0);
       },
       upsertEntries: function (list) {
         var keep = list.filter(function (e) { return e.half_qty || e.one_qty; });
@@ -387,7 +414,12 @@
     $$(".view").forEach(function (v) { v.classList.toggle("is-active", v.id === "view-" + view); });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  $$(".tab").forEach(function (t) { t.addEventListener("click", function () { go(t.dataset.view); }); });
+  $$(".tab").forEach(function (t) {
+    t.addEventListener("click", function () {
+      go(t.dataset.view);
+      if (t.dataset.view === "report") loadReport(); // refresh with the latest entries
+    });
+  });
   document.addEventListener("click", function (e) {
     var g = e.target.closest("[data-goto]");
     if (g) go(g.dataset.goto);
@@ -689,28 +721,38 @@
     loadReport();
   }
 
+  // No customer selected = show the bill for ALL customers
   function clearReport() {
     state.report.customer = null;
+    $("#reportCustomer").value = "";
     $("#reportOut").hidden = true;
-    $("#reportEmpty").hidden = false;
+    loadReport();
   }
 
   $("#reportCustomer").addEventListener("change", function () {
-    var c = resolveCustomer(this.value);
+    var text = this.value.trim();
+    if (!text) { clearReport(); return; }
+    var c = resolveCustomer(text);
     if (!c) {
-      if (this.value.trim()) toast("No single customer matches “" + this.value.trim() + "”. Pick one from the list.", true);
-      clearReport();
+      toast("No single customer matches “" + text + "”. Pick one from the list, or clear the box for all customers.", true);
       return;
     }
     this.value = customerLabel(c);
     state.report.customer = c;
     loadReport();
   });
+  // clearing the box (e.g. the × in the search field) switches back to all customers
+  $("#reportCustomer").addEventListener("input", function () {
+    if (!this.value.trim() && state.report.customer) clearReport();
+  });
   $("#reportFrom").addEventListener("change", loadReport);
   $("#reportTo").addEventListener("change", loadReport);
   $$(".quick-range .chip").forEach(function (b) {
     b.addEventListener("click", function () {
       var r = b.dataset.range;
+      if (r === "all") { clearReport(); return; }
+      if (r === "today") setRange(todayISO(), todayISO());
+      if (r === "yesterday") setRange(addDays(todayISO(), -1), addDays(todayISO(), -1));
       if (r === "month") setRange.apply(null, monthRange(0));
       if (r === "last") setRange.apply(null, monthRange(-1));
       if (r === "next5") setRange(todayISO(), addDays(todayISO(), 4));
@@ -728,16 +770,22 @@
 
   function loadReport() {
     var c = state.report.customer;
-    if (!c) return;
     var from = $("#reportFrom").value, to = $("#reportTo").value;
-    if (!from || !to) return;
+    // one date filled in = a single day
+    if (from && !to) { to = from; $("#reportTo").value = to; }
+    if (to && !from) { from = to; $("#reportFrom").value = from; }
+    if (!from || !to) { $("#reportOut").hidden = true; $("#reportAll").hidden = true; $("#reportEmpty").hidden = false; return; }
     if (from > to) { var tmp = from; from = to; to = tmp; $("#reportFrom").value = from; $("#reportTo").value = to; }
     if (daysBetween(from, to) > 366) { toast("Please choose a range of one year or less.", true); return; }
     state.report.from = from; state.report.to = to;
+    $("#allCustomersBtn").hidden = !c;
+    if (!c) return loadAllReport(from, to);
 
     store.getEntriesForCustomer(c.id, from, to).then(function (rows) {
+      if (state.report.customer !== c) return; // selection changed meanwhile
       state.report.entries = rows;
       $("#reportEmpty").hidden = true;
+      $("#reportAll").hidden = true;
       $("#reportOut").hidden = false;
       renderProfile();
       renderReport();
@@ -767,6 +815,64 @@
   }
 
   $("#printBill").addEventListener("click", function () { window.print(); });
+  $("#printAll").addEventListener("click", function () { window.print(); });
+
+  function rangeText(from, to) {
+    return from === to ? niceDate(from, true) : niceDate(from) + " – " + niceDate(to) + " (" + (daysBetween(from, to) + 1) + " days)";
+  }
+
+  // ---- All customers for the chosen date(s) ----
+  var allReq = 0;
+  function loadAllReport(from, to) {
+    var req = ++allReq;
+    store.getEntriesInRange(from, to).then(function (rows) {
+      if (req !== allReq || state.report.customer) return; // a newer request or a customer was picked
+      renderAllReport(rows, from, to);
+    }).catch(reportError);
+  }
+
+  function renderAllReport(rows, from, to) {
+    var per = {}, t = { half: 0, one: 0, litres: 0, amount: 0 };
+    var dayHtml = rows.map(function (e) {
+      var c = byId(e.customer_id), l = litresOf(e.half_qty, e.one_qty), rate = rateFor(e.delivery_date), amt = l * rate;
+      var p = per[e.customer_id] || (per[e.customer_id] = { c: c, days: 0, half: 0, one: 0, litres: 0, amount: 0 });
+      p.days++; p.half += e.half_qty; p.one += e.one_qty; p.litres += l; p.amount += amt;
+      t.half += e.half_qty; t.one += e.one_qty; t.litres += l; t.amount += amt;
+      var name = c ? esc(c.name) : '<span class="muted">Deleted customer</span>';
+      return "<tr><td>" + niceDate(e.delivery_date, true) + "</td><td>" + name + '</td><td class="c">' + e.half_qty + '</td><td class="c">' + e.one_qty +
+        '</td><td class="r">' + litres(l) + '</td><td class="r">' + money(rate) + '</td><td class="r"><b>' + money(amt) + "</b></td></tr>";
+    }).join("");
+
+    var list = Object.keys(per).map(function (k) { return per[k]; })
+      .sort(function (a, b) { return (a.c ? a.c.name : "~").localeCompare(b.c ? b.c.name : "~"); });
+    var custHtml = list.map(function (p) {
+      var open = p.c ? ' class="is-link" data-bill="' + esc(p.c.id) + '" title="Open ' + esc(p.c.name) + "'s bill\"" : "";
+      return "<tr" + open + "><td><b>" + (p.c ? esc(p.c.name) : "Deleted customer") + "</b>" + (p.c ? '<br><span class="muted small">' + esc(p.c.email) + "</span>" : "") +
+        "</td><td>" + (p.c ? esc(p.c.phone) : "") + '</td><td class="c">' + p.days + '</td><td class="c">' + p.half + '</td><td class="c">' + p.one +
+        '</td><td class="r">' + litres(p.litres) + '</td><td class="r"><b>' + money(p.amount) + "</b></td></tr>";
+    }).join("");
+
+    var none = "No milk recorded " + (from === to ? "on " + niceDate(from, true) : "between " + niceDate(from) + " and " + niceDate(to)) + ".";
+    $("#allCustBody").innerHTML = custHtml || '<tr><td colspan="7" class="empty">' + none + "</td></tr>";
+    $("#allDayBody").innerHTML = dayHtml || '<tr><td colspan="7" class="empty">' + none + "</td></tr>";
+    $("#aTitle").textContent = "All customers";
+    $("#aRange").textContent = rangeText(from, to);
+    $("#aCustomers").textContent = list.length;
+    $("#aDeliveries").textContent = rows.length;
+    $("#aHalf").textContent = t.half; $("#afHalf").textContent = t.half;
+    $("#aOne").textContent = t.one; $("#afOne").textContent = t.one;
+    $("#aLitres").textContent = litres(t.litres); $("#afLitres").textContent = litres(t.litres);
+    $("#aAmount").textContent = money(t.amount); $("#afAmount").textContent = money(t.amount);
+    $("#afDays").textContent = rows.length;
+    $("#reportEmpty").hidden = true;
+    $("#reportOut").hidden = true;
+    $("#reportAll").hidden = false;
+  }
+
+  $("#allCustBody").addEventListener("click", function (e) {
+    var tr = e.target.closest("[data-bill]");
+    if (tr) openBill(tr.dataset.bill);
+  });
 
   // Bulk fill
   var bForm = $("#bulkForm");
@@ -954,6 +1060,7 @@
         state.prices = res[1];
         renderCustomers();
         renderPrices();
+        loadReport();
         return loadDay();
       })
       .catch(reportError);
