@@ -28,16 +28,6 @@
         <path d="M38 88c4-8 20-8 24 0s-4 14-12 14-16-6-12-14z" fill="#FFFFFF" stroke="#1F5139" stroke-width="2.5"/>
         <path d="M30 40c6-3 10-3 14 0" stroke="#E9EEE7" stroke-width="4" stroke-linecap="round" fill="none"/>
       </symbol>
-      <!-- Farm bottle: Kanve'RAW Farms logo on the label (label colour via --lbl, cap via --cap) -->
-      <symbol id="i-bottle-brand" viewBox="0 0 100 160">
-        <ellipse cx="50" cy="154" rx="34" ry="5" fill="#000" opacity=".12"/>
-        <path d="M34 8h32v20l12 20v92a12 12 0 0 1-12 12H34a12 12 0 0 1-12-12V48l12-20z" fill="#FFFFFF" stroke="#1F5139" stroke-width="3"/>
-        <rect x="31" y="0" width="38" height="14" rx="4" style="fill:var(--cap,#2B6E4D)" stroke="#1F5139" stroke-width="3"/>
-        <path d="M22 62h56v62H22z" style="fill:var(--lbl,#DFF76A)" stroke="#1F5139" stroke-width="3"/>
-        <rect x="25" y="68" width="50" height="38" rx="5" fill="#FFFFFF" opacity=".85"/>
-        <image href="assets/img/logo-farms.png" x="25" y="68" width="50" height="38" preserveAspectRatio="xMidYMid meet"/>
-        <path d="M30 40c6-3 10-3 14 0" stroke="#E9EEE7" stroke-width="4" stroke-linecap="round" fill="none"/>
-      </symbol>
       <!-- Clay pot of curd -->
       <symbol id="i-curd" viewBox="0 0 100 160">
         <ellipse cx="50" cy="152" rx="38" ry="6" fill="#000" opacity=".12"/>
@@ -165,8 +155,8 @@
 
       <!-- product showcase -->
       <div class="container showcase" aria-label="Our products">
-        <div class="show-card show-card--tilt-l" style="--bg:#E3F0F7">
-          <svg class="show-ico" style="--lbl:#BFE0F2;--cap:#1F5139" role="img" aria-label="Kanve'RAW Farms buffalo milk bottle"><use href="#i-bottle-brand"/></svg>
+        <div class="show-card show-card--tilt-l show-card--photo" style="--bg:#E3F0F7">
+          <img class="show-img" src="assets/img/products/buffalo-milk.webp" alt="Kanve'RAW Farms buffalo milk bottle" width="640" height="520" />
           <b>Buffalo Milk</b><small>₹90 / L</small>
         </div>
         <div class="show-card show-card--photo" style="--bg:#FFF3D6">
@@ -264,7 +254,7 @@
 
         <div class="products" id="productGrid">
           <article class="product" data-cat="milk">
-            <div class="product__media" style="--bg:#E3F0F7"><span class="tag tag--red">Best seller</span><svg style="--lbl:#BFE0F2;--cap:#1F5139" role="img" aria-label="Kanve'RAW Farms buffalo milk bottle"><use href="#i-bottle-brand"/></svg></div>
+            <div class="product__media product__media--photo" style="--bg:#E3F0F7"><span class="tag tag--red">Best seller</span><img src="assets/img/products/buffalo-milk.webp" alt="Kanve'RAW Farms buffalo milk bottle" width="640" height="520" loading="lazy" /></div>
             <div class="product__body">
               <h3>Buffalo Milk</h3>
               <p>Rich, creamy milk from our own buffaloes. Good for tea, sweets and thick curd.</p>
@@ -319,7 +309,7 @@
           </article>
 
           <article class="product" data-cat="milk">
-            <div class="product__media" style="--bg:#F6E8D2"><svg style="--lbl:#E9C48A;--cap:#B9772B" role="img" aria-label="Kanve'RAW Farms badam milk bottle"><use href="#i-bottle-brand"/></svg></div>
+            <div class="product__media product__media--photo" style="--bg:#F6E8D2"><img src="assets/img/products/badam-milk.webp" alt="Kanve'RAW Farms badam milk bottles" width="640" height="520" loading="lazy" /></div>
             <div class="product__body">
               <h3>Badam Milk</h3>
               <p>Chilled milk with ground almonds, saffron and cardamom.</p>
