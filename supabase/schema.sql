@@ -12,10 +12,11 @@ create table if not exists public.customers (
   phone       text not null,
   address     text,
   location    text,
+  branch      text not null default 'padmashali' check (branch in ('padmashali', 'asrao')), -- milk outlet
   created_at  timestamptz not null default now()
 );
 create unique index if not exists customers_email_unique on public.customers (lower(email));
-create unique index if not exists customers_phone_unique on public.customers (phone);
+create unique index if not exists customers_branch_phone_unique on public.customers (branch, phone);
 create index if not exists customers_name_idx on public.customers (lower(name));
 
 -- 2) Daily milk entries: number of ½ L and 1 L packets per customer per day
@@ -86,6 +87,96 @@ create policy "admins manage prices" on public.milk_prices
 drop policy if exists "admins read admins" on public.admins;
 create policy "admins read admins" on public.admins
   for select to authenticated using ((select public.is_admin()));
+
+-- ==========================================================
+-- 6) Outlet sales and inventory
+-- ==========================================================
+-- 6.1) Paid sales: milk sold for cash / UPI at an outlet (no customer details)
+create table if not exists public.cash_sales (
+  id          bigint generated always as identity primary key,
+  branch      text not null check (branch in ('padmashali', 'asrao')),
+  sale_date   date not null,
+  half_qty    int  not null default 0 check (half_qty between 0 and 999),
+  one_qty     int  not null default 0 check (one_qty  between 0 and 999),
+  mode        text not null default 'cash' check (mode in ('cash', 'upi')),
+  amount      numeric(10,2) not null check (amount >= 0),
+  note        text,
+  created_at  timestamptz not null default now(),
+  check (half_qty + one_qty > 0)
+);
+create index if not exists cash_sales_branch_date_idx on public.cash_sales (branch, sale_date);
+
+-- 6.2) Payments received from credit customers
+create table if not exists public.payments (
+  id           bigint generated always as identity primary key,
+  branch       text not null check (branch in ('padmashali', 'asrao')),
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  pay_date     date not null,
+  amount       numeric(10,2) not null check (amount > 0),
+  mode         text not null default 'cash' check (mode in ('cash', 'upi')),
+  note         text,
+  created_at   timestamptz not null default now()
+);
+create index if not exists payments_branch_date_idx on public.payments (branch, pay_date);
+create index if not exists payments_customer_idx on public.payments (customer_id);
+
+-- 6.3) Inventory: curd (or other items) bought from outside vendors
+create table if not exists public.inventory_purchases (
+  id              bigint generated always as identity primary key,
+  purchase_date   date not null,
+  item            text not null default 'Curd',
+  vendor          text,
+  quantity        numeric(10,2) not null check (quantity > 0),
+  unit            text not null default 'kg' check (unit in ('kg', 'litre', 'packet', 'box')),
+  price_per_unit  numeric(10,2) not null check (price_per_unit >= 0),
+  total           numeric(12,2) generated always as (round(quantity * price_per_unit, 2)) stored,
+  note            text,
+  created_at      timestamptz not null default now()
+);
+create index if not exists inventory_purchases_date_idx on public.inventory_purchases (purchase_date);
+
+-- 6.4) Balance per customer: credit milk (at each day's price) minus payments, all time
+create or replace view public.customer_balances
+with (security_invoker = true) as
+select
+  c.id as customer_id,
+  coalesce(cr.credit_total, 0)::numeric(12,2) as credit_total,
+  coalesce(pa.paid_total, 0)::numeric(12,2)   as paid_total
+from public.customers c
+left join (
+  select d.customer_id,
+         sum((d.half_qty * 0.5 + d.one_qty) * coalesce(
+           (select p.price_per_litre from public.milk_prices p where p.effective_from <= d.delivery_date order by p.effective_from desc limit 1),
+           (select p.price_per_litre from public.milk_prices p order by p.effective_from asc limit 1),
+           0)) as credit_total
+  from public.deliveries d
+  group by d.customer_id
+) cr on cr.customer_id = c.id
+left join (
+  select customer_id, sum(amount) as paid_total from public.payments group by customer_id
+) pa on pa.customer_id = c.id;
+
+-- 6.5) Access: signed-in admins only
+grant select, insert, update, delete on public.cash_sales, public.payments, public.inventory_purchases to authenticated;
+grant select on public.customer_balances to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.cash_sales, public.payments, public.inventory_purchases, public.customer_balances from anon;
+
+alter table public.cash_sales          enable row level security;
+alter table public.payments            enable row level security;
+alter table public.inventory_purchases enable row level security;
+
+drop policy if exists "admins manage cash sales" on public.cash_sales;
+create policy "admins manage cash sales" on public.cash_sales
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+drop policy if exists "admins manage payments" on public.payments;
+create policy "admins manage payments" on public.payments
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+drop policy if exists "admins manage inventory" on public.inventory_purchases;
+create policy "admins manage inventory" on public.inventory_purchases
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
 -- ==========================================================
 -- AFTER RUNNING THIS FILE

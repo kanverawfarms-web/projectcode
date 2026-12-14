@@ -55,37 +55,373 @@
 
   <!-- ============ APP ============ -->
   <div class="app" id="appView" hidden>
-    <header class="topbar">
-      <a href="index.html" class="brand brand--logo" aria-label="KanveRAW Farms home"><picture><source srcset="assets/img/logo-farms.webp" type="image/webp" /><img class="brand__img" src="assets/img/logo-farms.png" alt="Kanve'RAW Farms" width="112" height="80" /></picture></a>
-      <nav class="tabs" role="tablist" aria-label="Dashboard sections">
-        <button class="tab is-active" data-view="daily" role="tab" aria-selected="true">📅 Daily Entry</button>
-        <button class="tab" data-view="customers" role="tab" aria-selected="false">👥 Customers</button>
-        <button class="tab" data-view="report" role="tab" aria-selected="false">🧾 Customer Bill</button>
-        <button class="tab" data-view="price" role="tab" aria-selected="false">₹ Milk Price</button>
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside class="side" id="side">
+      <a href="index.html" class="side__brand" aria-label="KanveRAW Farms home">
+        <picture><source srcset="assets/img/logo-farms.webp" type="image/webp" /><img src="assets/img/logo-farms.png" alt="Kanve'RAW Farms" width="84" height="60" /></picture>
+        <span><b>Kanve'RAW</b><small>Admin Panel</small></span>
+      </a>
+
+      <nav class="side__nav" aria-label="Dashboard sections">
+        <div class="side__group" data-mode="sales">
+          <p class="side__label">Overview</p>
+          <button class="tab is-active" data-view="dash"><span class="ico">▦</span>Dashboard</button>
+        </div>
+        <div class="side__group" data-mode="sales">
+          <p class="side__label">Sales</p>
+          <button class="tab" data-view="daily"><span class="ico">📒</span>Credit Milk Entry</button>
+          <button class="tab" data-view="cash"><span class="ico">💵</span>Paid Sales</button>
+          <button class="tab" data-view="payments"><span class="ico">🤝</span>Payments &amp; Dues</button>
+        </div>
+        <div class="side__group" data-mode="sales">
+          <p class="side__label">Customers</p>
+          <button class="tab" data-view="customers"><span class="ico">👥</span>Customers</button>
+          <button class="tab" data-view="report"><span class="ico">🧾</span>Bills</button>
+        </div>
+        <div class="side__group" data-mode="sales">
+          <p class="side__label">Settings</p>
+          <button class="tab" data-view="price"><span class="ico">₹</span>Milk Price</button>
+        </div>
+
+        <div class="side__group" data-mode="inventory" hidden>
+          <p class="side__label">Inventory</p>
+          <button class="tab" data-view="inv-dash"><span class="ico">▦</span>Overview</button>
+          <button class="tab" data-view="inv-add"><span class="ico">📦</span>Curd Purchases</button>
+        </div>
       </nav>
-      <div class="topbar__right">
+
+      <div class="side__foot">
         <span class="store-badge" id="storeBadge" title="Where data is saved"></span>
-        <button class="btn btn--lime btn--sm" id="logoutBtn">Logout</button>
+        <button class="side__logout" id="logoutBtn">⏻ Logout</button>
       </div>
-    </header>
+    </aside>
+    <div class="side-scrim" id="sideScrim" hidden></div>
 
-    <main class="wrap">
+    <!-- ===== MAIN ===== -->
+    <div class="main">
+      <header class="topbar">
+        <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-controls="side" aria-expanded="false"><span></span><span></span><span></span></button>
+        <div class="topbar__title">
+          <h1 id="pageTitle">Dashboard</h1>
+          <p class="muted small" id="nowLine"></p>
+        </div>
 
-      <!-- Stats -->
-      <section class="stats" aria-label="Summary">
-        <div class="stat"><small>Customers</small><b id="statCustomers">0</b></div>
-        <div class="stat"><small>Litres on <span id="statDateLbl">today</span></small><b id="statLitres">0 L</b></div>
-        <div class="stat"><small>Amount on <span id="statDateLbl2">today</span></small><b id="statAmount">₹0</b></div>
-        <div class="stat stat--lime"><small>Current price / litre</small><b id="statPrice">₹0</b></div>
+        <!-- The 3 sections: two milk outlets + inventory -->
+        <div class="branch-switch" role="radiogroup" aria-label="Section">
+          <label><input type="radio" name="branch" value="padmashali" checked /><span>Padmashali Township</span></label>
+          <label><input type="radio" name="branch" value="asrao" /><span>A.S. Rao Nagar</span></label>
+          <label><input type="radio" name="branch" value="inventory" /><span>Inventory</span></label>
+        </div>
+
+        <div class="topbar__right">
+          <span class="live-dot" id="liveDot">● Live</span>
+          <button class="btn btn--ghost btn--sm" id="refreshBtn" title="Reload data">↻ Refresh</button>
+        </div>
+      </header>
+
+      <main class="wrap">
+
+      <!-- ===== SALES DASHBOARD ===== -->
+      <section class="view is-active" id="view-dash">
+        <div class="hero">
+          <div class="hero__text">
+            <p class="hero__kicker" id="dGreet">Good morning</p>
+            <h2 id="dTitle">Padmashali Township at a glance</h2>
+            <p id="dSub">Today</p>
+          </div>
+          <div class="range" data-for="dash">
+            <div class="range__chips">
+              <button data-dr="today">Today</button><button data-dr="yesterday">Yesterday</button><button data-dr="7">7 days</button><button data-dr="month">This month</button><button data-dr="all">All time</button>
+            </div>
+            <div class="range__dates">
+              <label>From<input type="date" data-rd="from" /></label>
+              <label>To<input type="date" data-rd="to" /></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="kpi__head"><p>Total sales</p><span class="kpi__ico">₹</span></div>
+            <b class="kpi__big" id="kSales">₹0</b>
+            <div class="split-bar"><i id="kSalesBarPaid"></i></div>
+            <div class="kpi__rows">
+              <span><i class="dot dot--paid"></i>Paid <b id="kSalesPaid">₹0</b></span>
+              <span><i class="dot dot--credit"></i>Credit <b id="kSalesCredit">₹0</b></span>
+            </div>
+          </div>
+          <div class="kpi">
+            <div class="kpi__head"><p>Milk sold</p><span class="kpi__ico">🥛</span></div>
+            <b class="kpi__big" id="kLitres">0 L</b>
+            <div class="kpi__rows">
+              <span>½ L packets <b id="kHalf">0</b></span>
+              <span>1 L packets <b id="kOne">0</b></span>
+            </div>
+            <p class="kpi__note" id="kLitresNote"></p>
+          </div>
+          <div class="kpi">
+            <div class="kpi__head"><p>Payments collected</p><span class="kpi__ico">🤝</span></div>
+            <b class="kpi__big" id="kCollected">₹0</b>
+            <p class="kpi__note" id="kCollectedNote">From credit customers in this period</p>
+          </div>
+          <div class="kpi kpi--accent">
+            <div class="kpi__head"><p>Outstanding dues</p><span class="kpi__ico">⏳</span></div>
+            <b class="kpi__big" id="kDue">₹0</b>
+            <p class="kpi__note" id="kDueNote">All time, all credit customers</p>
+            <button class="kpi__link" data-goto="payments">Record payment ›</button>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="card card--chart">
+            <div class="card__head">
+              <div><h3>Sales by day</h3><p class="muted small" id="chartSub"></p></div>
+              <div class="legend"><span><i class="dot dot--paid"></i>Paid</span><span><i class="dot dot--credit"></i>Credit</span></div>
+            </div>
+            <div class="chart" id="salesChart"></div>
+          </div>
+          <div class="card">
+            <div class="card__head"><h3>Top dues</h3><button class="kpi__link" data-goto="payments">See all ›</button></div>
+            <ol class="rank" id="topDues"></ol>
+          </div>
+          <div class="card">
+            <div class="card__head"><h3>Paid sales by mode</h3></div>
+            <div class="mode-split" id="modeSplit"></div>
+            <div class="card__head card__head--sub"><h3>Customers</h3></div>
+            <div class="kpi__rows kpi__rows--stack">
+              <span>Credit customers <b id="kCustomers">0</b></span>
+              <span>Bought on credit this period <b id="kActive">0</b></span>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <!-- ===== DAILY ENTRY ===== -->
-      <section class="view is-active" id="view-daily">
+      <!-- ===== PAID SALES ===== -->
+      <section class="view" id="view-cash">
+        <div class="split">
+          <form class="panel" id="cashForm" novalidate>
+            <h2>Add Paid Sale</h2>
+            <p class="muted small">Milk paid for on the spot (cash or UPI). No customer details needed.</p>
+            <label>Date<input type="date" name="date" required /></label>
+            <div class="two">
+              <label>½ L packets
+                <div class="stepper"><button type="button" data-step="-1">−</button><input type="number" name="half" min="0" value="0" inputmode="numeric" /><button type="button" data-step="1">+</button></div>
+              </label>
+              <label>1 L packets
+                <div class="stepper"><button type="button" data-step="-1">−</button><input type="number" name="one" min="0" value="0" inputmode="numeric" /><button type="button" data-step="1">+</button></div>
+              </label>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Payment mode">
+              <label><input type="radio" name="mode" value="cash" checked /><span>💵 Cash</span></label>
+              <label><input type="radio" name="mode" value="upi" /><span>📱 UPI</span></label>
+            </div>
+            <label>Amount received (₹)<input type="number" name="amount" min="0" step="0.5" inputmode="decimal" /></label>
+            <p class="bulk-preview" id="cashPreview"></p>
+            <label>Note (optional)<input type="text" name="note" placeholder="e.g. Shop counter, morning" autocomplete="off" /></label>
+            <p class="form-error" id="cashError" role="alert"></p>
+            <button class="btn btn--dark btn--block" type="submit">Add sale</button>
+          </form>
+
+          <div class="panel">
+            <div class="panel__head">
+              <div><h2>Paid sales</h2><p class="muted small" id="cashDayLbl"></p></div>
+              <div class="date-nav">
+                <button class="icon-btn" id="cashPrev" aria-label="Previous day">‹</button>
+                <input type="date" id="cashDate" aria-label="Sales date" />
+                <button class="icon-btn" id="cashNext" aria-label="Next day">›</button>
+              </div>
+            </div>
+            <div class="mini-stats">
+              <div><small>Cash</small><b id="cashTotCash">₹0</b></div>
+              <div><small>UPI</small><b id="cashTotUpi">₹0</b></div>
+              <div><small>Milk</small><b id="cashTotLitres">0 L</b></div>
+              <div class="is-green"><small>Total</small><b id="cashTotAll">₹0</b></div>
+            </div>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Time</th><th class="c">½ L</th><th class="c">1 L</th><th class="r">Litres</th><th>Mode</th><th class="r">Amount</th><th>Note</th><th></th></tr></thead>
+                <tbody id="cashBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== PAYMENTS & DUES ===== -->
+      <section class="view" id="view-payments">
+        <div class="split">
+          <form class="panel" id="payForm" novalidate>
+            <h2>Record Payment</h2>
+            <p class="muted small">Money received from a credit customer. It reduces their balance due.</p>
+            <label><span>Customer <span class="req">*</span></span>
+              <input list="payCustList" name="customer" placeholder="Type name or phone…" autocomplete="off" />
+              <datalist id="payCustList"></datalist>
+            </label>
+            <p class="due-line" id="payDue" hidden></p>
+            <div class="two">
+              <label>Date<input type="date" name="date" required /></label>
+              <label><span>Amount (₹) <span class="req">*</span></span><input type="number" name="amount" min="1" step="0.5" inputmode="decimal" /></label>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Payment mode">
+              <label><input type="radio" name="mode" value="cash" checked /><span>💵 Cash</span></label>
+              <label><input type="radio" name="mode" value="upi" /><span>📱 UPI</span></label>
+            </div>
+            <label>Note (optional)<input type="text" name="note" placeholder="e.g. November bill" autocomplete="off" /></label>
+            <p class="form-error" id="payError" role="alert"></p>
+            <button class="btn btn--dark btn--block" type="submit">Save payment</button>
+          </form>
+
+          <div>
+            <div class="panel">
+              <div class="panel__head">
+                <div><h2>Customers with dues</h2><p class="muted small">Credit milk minus payments, all time.</p></div>
+                <div class="due-total">Total due <b id="duesTotal">₹0</b></div>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Customer</th><th class="r">Credit milk</th><th class="r">Paid</th><th class="r">Balance due</th><th></th></tr></thead>
+                  <tbody id="duesBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel__head">
+                <div><h2>Payments received</h2><p class="muted small">Last 60 days</p></div>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Date</th><th>Customer</th><th>Mode</th><th class="r">Amount</th><th>Note</th><th></th></tr></thead>
+                  <tbody id="payBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== INVENTORY OVERVIEW ===== -->
+      <section class="view" id="view-inv-dash">
+        <div class="hero hero--inv">
+          <div class="hero__text">
+            <p class="hero__kicker" id="iGreet">Good morning</p>
+            <h2>Inventory at a glance</h2>
+            <p id="iSub">This month</p>
+          </div>
+          <div class="range" data-for="inv">
+            <div class="range__chips">
+              <button data-dr="today">Today</button><button data-dr="yesterday">Yesterday</button><button data-dr="7">7 days</button><button data-dr="month">This month</button><button data-dr="all">All time</button>
+            </div>
+            <div class="range__dates">
+              <label>From<input type="date" data-rd="from" /></label>
+              <label>To<input type="date" data-rd="to" /></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi kpi--accent">
+            <div class="kpi__head"><p>Total spent</p><span class="kpi__ico">₹</span></div>
+            <b class="kpi__big" id="iSpent">₹0</b>
+            <p class="kpi__note" id="iSpentNote"></p>
+          </div>
+          <div class="kpi">
+            <div class="kpi__head"><p>Quantity bought</p><span class="kpi__ico">📦</span></div>
+            <b class="kpi__big kpi__big--sm" id="iQty">0</b>
+            <p class="kpi__note">Grouped by unit</p>
+          </div>
+          <div class="kpi">
+            <div class="kpi__head"><p>Purchases</p><span class="kpi__ico">🧾</span></div>
+            <b class="kpi__big" id="iCount">0</b>
+            <p class="kpi__note" id="iCountNote"></p>
+          </div>
+          <div class="kpi">
+            <div class="kpi__head"><p>Vendors</p><span class="kpi__ico">🚚</span></div>
+            <b class="kpi__big" id="iVendors">0</b>
+            <button class="kpi__link" data-goto="inv-add">Add purchase ›</button>
+          </div>
+        </div>
+
+        <div class="dash-grid dash-grid--inv">
+          <div class="card card--chart">
+            <div class="card__head"><div><h3>Spend by day</h3><p class="muted small" id="iChartSub"></p></div></div>
+            <div class="chart" id="invChart"></div>
+          </div>
+          <div class="card">
+            <div class="card__head"><h3>By vendor</h3></div>
+            <ol class="rank" id="invVendors"></ol>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head"><h3>Purchases in this period</h3></div>
+          <div class="table-wrap">
+            <table class="grid">
+              <thead><tr><th>Date</th><th>Item</th><th>Vendor</th><th class="r">Quantity</th><th class="r">Price / unit</th><th class="r">Total</th></tr></thead>
+              <tbody id="invListBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== INVENTORY: ADD PURCHASE ===== -->
+      <section class="view" id="view-inv-add">
+        <div class="split">
+          <form class="panel" id="invForm" novalidate>
+            <h2>Add Curd Purchase</h2>
+            <p class="muted small">Curd (or other stock) bought from an outside vendor.</p>
+            <div class="two">
+              <label>Date<input type="date" name="date" required /></label>
+              <label>Item<input type="text" name="item_name" value="Curd" list="invItemList" autocomplete="off" /><datalist id="invItemList"><option value="Curd"></option></datalist></label>
+            </div>
+            <label><span>Vendor <span class="req">*</span></span><input type="text" name="vendor" list="invVendorList" placeholder="Vendor / supplier name" autocomplete="off" /><datalist id="invVendorList"></datalist></label>
+            <div class="two">
+              <label><span>Quantity <span class="req">*</span></span><input type="number" name="quantity" min="0" step="0.5" inputmode="decimal" /></label>
+              <label>Unit
+                <select name="unit"><option value="kg">kg</option><option value="litre">litre</option><option value="packet">packet</option><option value="box">box</option></select>
+              </label>
+            </div>
+            <label><span>Price per unit (₹) <span class="req">*</span></span><input type="number" name="price" min="0" step="0.5" inputmode="decimal" /></label>
+            <p class="bulk-preview" id="invPreview"></p>
+            <label>Note (optional)<input type="text" name="note" autocomplete="off" /></label>
+            <p class="form-error" id="invError" role="alert"></p>
+            <button class="btn btn--dark btn--block" type="submit">Save purchase</button>
+          </form>
+
+          <div class="panel">
+            <div class="panel__head">
+              <div><h2>Purchases</h2><p class="muted small" id="invDayLbl"></p></div>
+              <div class="date-nav">
+                <button class="icon-btn" id="invPrev" aria-label="Previous day">‹</button>
+                <input type="date" id="invDate" aria-label="Purchase date" />
+                <button class="icon-btn" id="invNext" aria-label="Next day">›</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="grid">
+                <thead><tr><th>Item</th><th>Vendor</th><th class="r">Quantity</th><th class="r">Price / unit</th><th class="r">Total</th><th>Note</th><th></th></tr></thead>
+                <tbody id="invDayBody"></tbody>
+                <tfoot><tr><td colspan="4"><b>Total for the day</b></td><td class="r" id="invDayTotal">₹0</td><td colspan="2"></td></tr></tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== DAILY ENTRY (credit milk) ===== -->
+      <section class="view" id="view-daily">
+        <!-- Stats -->
+        <section class="stats" aria-label="Summary">
+          <div class="stat"><small>Credit customers</small><b id="statCustomers">0</b></div>
+          <div class="stat"><small>Litres on <span id="statDateLbl">today</span></small><b id="statLitres">0 L</b></div>
+          <div class="stat"><small>Amount on <span id="statDateLbl2">today</span></small><b id="statAmount">₹0</b></div>
+          <div class="stat stat--lime"><small>Current price / litre</small><b id="statPrice">₹0</b></div>
+        </section>
         <div class="panel">
           <div class="panel__head">
             <div>
-              <h2>Daily Milk Entry</h2>
-              <p class="muted">Pick a date, then enter the number of ½ L and 1 L packets each customer took.</p>
+              <h2>Credit Milk Entry</h2>
+              <p class="muted">Milk given on credit. Pick a date, then enter the ½ L and 1 L packets each customer took. It is added to their balance due.</p>
             </div>
             <div class="toolbar">
               <div class="date-nav">
@@ -160,7 +496,7 @@
             </div>
             <div class="table-wrap">
               <table class="grid">
-                <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th class="r">Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Location</th><th class="r">Balance due</th><th class="r">Actions</th></tr></thead>
                 <tbody id="customerBody"></tbody>
               </table>
             </div>
@@ -175,7 +511,7 @@
           <div class="panel__head">
             <div>
               <h2>Customer Bill &amp; History</h2>
-              <p class="muted">Choose one date or a date range. Leave Customer empty to see <b>all customers</b>, or pick one customer for their own bill.</p>
+              <p class="muted">Credit milk bills for this location. Choose one date or a date range. Leave Customer empty to see <b>all customers</b>, or pick one customer for their own bill.</p>
             </div>
           </div>
           <div class="report-filters">
@@ -212,7 +548,9 @@
             <div class="stat"><small>½ L packets</small><b id="bHalf">0</b></div>
             <div class="stat"><small>1 L packets</small><b id="bOne">0</b></div>
             <div class="stat"><small>Total milk</small><b id="bLitres">0 L</b></div>
-            <div class="stat stat--green"><small>Total amount</small><b id="bAmount">₹0</b></div>
+            <div class="stat"><small>Total amount</small><b id="bAmount">₹0</b></div>
+            <div class="stat"><small>Paid in this period</small><b id="bPaid">₹0</b></div>
+            <div class="stat stat--green"><small>Balance due now</small><b id="bDue">₹0</b></div>
           </div>
 
           <div class="split split--report">
@@ -338,7 +676,8 @@
         </div>
       </section>
 
-    </main>
+      </main>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
