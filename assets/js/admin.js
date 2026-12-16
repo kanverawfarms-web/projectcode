@@ -1473,7 +1473,7 @@
         $("#kLitres").textContent = litres(t.paidL + t.creditL);
         $("#kHalf").textContent = t.half;
         $("#kOne").textContent = t.one;
-        $("#kLitresNote").textContent = "Paid " + litres(t.paidL) + " · Credit " + litres(t.creditL);
+        $("#kLitresNote").textContent = "Counter " + litres(t.paidL) + " · Credit " + litres(t.creditL);
         $("#kCollected").textContent = money(t.collected);
         $("#kCollectedNote").textContent = pays.length ? pays.length + " payment" + (pays.length > 1 ? "s" : "") + " from credit customers" : "No payments in this period";
 
@@ -1490,28 +1490,32 @@
 
         var buckets = buildBuckets(r.from, r.to, items, 2);
         $("#chartSub").textContent = (buckets.length && buckets[0].label.length > 6 ? "Monthly · " : "Daily · ") + rangeLabel(r).replace(/^.*· /, "");
-        renderBars($("#salesChart"), buckets, ["#2B6E4D", "#F2C14E"], ["Paid", "Credit"], "No sales in this period");
+        renderBars($("#salesChart"), buckets, ["#2B6E4D", "#F2C14E"], ["Counter", "Credit"], "No sales in this period");
       })
       .catch(reportError);
   }
 
   /* ==========================================================
-     PAID SALES (cash / UPI, no customer details)
+     COUNTER SALES (cash / UPI, no customer details)
      ========================================================== */
   var cashForm = $("#cashForm"), cashAmountTouched = false;
+  // default counter prices per packet; each sale can override them
+  var COUNTER_HALF = 43, COUNTER_ONE = 85;
   var cqty = function (v) { var n = parseInt(v, 10); return isNaN(n) || n < 0 ? 0 : Math.min(n, 999); };
   function cashCalc() {
     var f = cashForm.elements, half = cqty(f.half.value), one = cqty(f.one.value);
-    var l = litresOf(half, one), rate = rateFor(f.date.value || todayISO());
-    return { half: half, one: one, l: l, rate: rate, amt: Math.round(l * rate * 100) / 100 };
+    var hp = parseFloat(f.halfPrice.value), op = parseFloat(f.onePrice.value);
+    var bad = (half && !(hp >= 0)) || (one && !(op >= 0));
+    return { half: half, one: one, l: litresOf(half, one), halfPrice: hp, onePrice: op, badPrice: !!bad,
+      amt: bad ? null : Math.round(((half ? half * hp : 0) + (one ? one * op : 0)) * 100) / 100 };
   }
   function updateCashPreview() {
     var c = cashCalc();
-    if (!cashAmountTouched) cashForm.elements.amount.value = c.l ? c.amt : "";
+    if (!cashAmountTouched) cashForm.elements.amount.value = c.l && !c.badPrice ? c.amt : "";
     var parts = [];
-    if (c.half) parts.push(c.half + " × ½ L");
-    if (c.one) parts.push(c.one + " × 1 L");
-    $("#cashPreview").innerHTML = c.l ? parts.join(" + ") + " = <b>" + litres(c.l) + "</b> × " + money(c.rate) + " = <b>" + money(c.amt) + "</b>" : "";
+    if (c.half) parts.push(c.half + " × ½ L at " + money(c.halfPrice));
+    if (c.one) parts.push(c.one + " × 1 L at " + money(c.onePrice));
+    $("#cashPreview").innerHTML = c.l && !c.badPrice ? parts.join(" + ") + " = <b>" + money(c.amt) + "</b> (" + litres(c.l) + ")" : "";
   }
   cashForm.addEventListener("click", function (e) {
     var b = e.target.closest("[data-step]");
@@ -1522,6 +1526,8 @@
   });
   cashForm.addEventListener("input", function (e) {
     if (e.target.name === "amount") cashAmountTouched = e.target.value !== "";
+    // a new packet price recalculates the amount, even if it was typed by hand
+    if (e.target.name === "halfPrice" || e.target.name === "onePrice") cashAmountTouched = false;
     if (e.target.name !== "note") updateCashPreview();
   });
   cashForm.addEventListener("submit", function (e) {
@@ -1530,14 +1536,16 @@
     err.textContent = "";
     if (!f.date.value) { err.textContent = "Choose the date."; return; }
     if (!c.half && !c.one) { err.textContent = "Enter at least one packet."; return; }
+    if (c.badPrice) { err.textContent = "Enter the packet price."; return; }
     var amount = parseFloat(f.amount.value);
     if (isNaN(amount) || amount < 0) { err.textContent = "Enter the amount received."; f.amount.focus(); return; }
     var date = f.date.value;
     btn.disabled = true;
     store.addCashSale({ branch: state.salesBranch, sale_date: date, half_qty: c.half, one_qty: c.one, mode: f.mode.value, amount: amount, note: f.note.value.trim() || null })
       .then(function () {
-        toast("Paid sale added · " + money(amount));
+        toast("Counter sale added · " + money(amount));
         f.half.value = 0; f.one.value = 0; f.note.value = "";
+        f.halfPrice.value = COUNTER_HALF; f.onePrice.value = COUNTER_ONE;
         cashAmountTouched = false;
         updateCashPreview();
         state.cashDate = date;
@@ -1567,7 +1575,7 @@
         return "<tr><td>" + timeOf(s.created_at) + '</td><td class="c">' + s.half_qty + '</td><td class="c">' + s.one_qty + '</td><td class="r">' + litres(litresOf(s.half_qty, s.one_qty)) +
           "</td><td>" + modePill(s.mode) + '</td><td class="r"><b>' + money(s.amount) + "</b></td><td>" + esc(s.note || "") +
           '</td><td class="r"><button class="link-btn link-btn--red" data-delcash="' + esc(s.id) + '">Delete</button></td></tr>';
-      }).join("") || '<tr><td colspan="8" class="empty">No paid sales on this day yet.</td></tr>';
+      }).join("") || '<tr><td colspan="8" class="empty">No counter sales on this day yet.</td></tr>';
     }).catch(reportError);
   }
   function setCashDate(d) {
@@ -1583,7 +1591,7 @@
   $("#cashNext").addEventListener("click", function () { setCashDate(addDays(state.cashDate, 1)); });
   $("#cashBody").addEventListener("click", function (e) {
     var b = e.target.closest("[data-delcash]");
-    if (!b || !confirm("Delete this paid sale?")) return;
+    if (!b || !confirm("Delete this counter sale?")) return;
     store.deleteCashSale(b.dataset.delcash).then(function () { toast("Sale deleted"); return loadCash(); }).catch(reportError);
   });
 
