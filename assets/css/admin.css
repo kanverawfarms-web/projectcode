@@ -460,3 +460,14 @@ label .stepper { justify-self: start; }
 #gAddBox .panel__foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .8rem; }
 @media (max-width: 1100px) { .split--groups { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .gprice { grid-template-columns: minmax(0, 1fr); } .gpick__row .rate-tag { display: none; } }
+
+/* ---------- Save as PDF window ---------- */
+.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 30, 20, .5); }
+.modal__card { width: 100%; max-width: 460px; max-height: 100%; overflow-y: auto; background: var(--white); border-radius: 20px; padding: 1.4rem; display: grid; gap: .9rem; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
+.modal__card p, .modal__card h2 { margin: 0; }
+.modal__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.modal__btns { display: flex; gap: .7rem; }
+.modal__btns .btn { flex: 1 1 0; white-space: nowrap; }
+.modal__warn { background: #FFF1C7; color: #7A5300; border-radius: 10px; padding: .6rem .8rem; font-size: .88rem; font-weight: 600; }
+.modal .quick-range { margin-top: .7rem; }
+@media print { .modal, [data-pdf] { display: none !important; } }

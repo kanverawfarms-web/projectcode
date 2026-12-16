@@ -1650,7 +1650,7 @@
       $("#duesBody").innerHTML = rows.map(function (x) {
         return '<tr><td><span class="cust-name">' + esc(x.c.name) + '</span><span class="cust-sub">' + esc(x.c.phone) + "</span></td>" +
           '<td class="r">' + money(x.credit) + '</td><td class="r">' + money(x.paid) + '</td><td class="r">' + dueHTML(x.due) + "</td>" +
-          '<td class="r"><button class="link-btn" data-paycid="' + esc(x.c.id) + '">Record payment</button></td></tr>';
+          '<td class="r"><button class="link-btn" data-paycid="' + esc(x.c.id) + '">Record payment</button> <button class="link-btn" data-pdf="bill" data-pdfcid="' + esc(x.c.id) + '">Bill PDF</button></td></tr>';
       }).join("") || '<tr><td colspan="5" class="empty">No credit sales yet for this location.</td></tr>';
 
       var pays = res[1].filter(function (p) { return byId(p.customer_id); }).reverse();
@@ -2188,6 +2188,385 @@
       if (e2 && e2.code === "dupname") { err.textContent = "A group named “" + name + "” already exists."; return; }
       reportError(e2);
     });
+  });
+
+  /* ==========================================================
+     SAVE AS PDF – one window for every screen
+     ========================================================== */
+  var FAR = "2999-12-31";
+  var MODE_OPTS = [["all", "Cash and UPI"], ["cash", "Cash only"], ["upi", "UPI only"]];
+  // date: needs From / To · cust: "all" = all or one customer, "search" = only the searched ones · opts: extra filter
+  var PDF_TYPES = {
+    credit: { title: "Credit Milk Entries", date: 1, cust: "all" },
+    bill: { title: "Milk Bill", date: 1, cust: "all" },
+    counter: { title: "Counter Sales", date: 1, opts: MODE_OPTS },
+    payments: { title: "Payments Received", date: 1, cust: "all", opts: MODE_OPTS },
+    dues: { title: "Customer Dues", opts: [["all", "All credit customers"], ["due", "Only customers with a balance due"]] },
+    customers: { title: "Customer List", cust: "search" },
+    summary: { title: "Sales Summary", date: 1 },
+    inventory: { title: "Inventory Purchases", date: 1 }
+  };
+  var pdfBox = $("#pdfBox"), pdfForm = $("#pdfForm"), pdfType = null, pdfTerm = "", pdfReady = null, pdfBack = null, pdfRun = 0;
+
+  var sum = function (rows, fn) { return rows.reduce(function (s, r) { return s + fn(r); }, 0); };
+  var halves = function (r) { return r.half_qty; }, ones = function (r) { return r.one_qty; }, amountOf = function (r) { return Number(r.amount); };
+  var entryL = function (e) { return litresOf(e.half_qty, e.one_qty); };
+  var entryAmt = function (e) { return entryL(e) * rateFor(e.delivery_date, e.customer_id); };
+  var phoneText = function (c) { return noPhone(c.phone) ? "—" : c.phone; };
+  var modeText = function (m) { return m === "upi" ? "UPI" : "Cash"; };
+  var isMode = function (opt) { return function (r) { return opt === "all" || (r.mode === "upi") === (opt === "upi"); }; };
+  var modeTotal = function (rows, m) { return money(sum(rows.filter(isMode(m)), amountOf)); };
+  // same match as the search box of the screen: names only on Credit Milk Entry
+  var hits = function (c, term) { return (pdfType === "credit" ? [c.name] : [c.name, c.phone, c.location]).join(" ").toLowerCase().indexOf(term) !== -1; };
+  var signed = function (d) { return d < -0.009 ? money(-d) + " advance" : money(d < 0.009 ? 0 : d); };
+  var partyOf = function (c) { return { name: c.name, lines: [noPhone(c.phone) ? "" : "Phone: " + c.phone, c.location ? "Location: " + c.location : ""] }; };
+  var byName = function (a, b) { return a.name.localeCompare(b.name); };
+
+  // the window starts with the filter of the screen it was opened from
+  function pdfDefaults(type) {
+    var t = todayISO(), c = state.report.customer;
+    if (type === "credit") return { from: state.date, to: state.date, term: $("#dailySearch").value };
+    if (type === "counter") return { from: state.cashDate, to: state.cashDate };
+    if (type === "payments") return { from: addDays(t, -59), to: t };
+    if (type === "customers") return { term: $("#customerSearch").value };
+    if (type === "bill") return { from: $("#reportFrom").value || t, to: $("#reportTo").value || t, cust: c && c.id };
+    if (type === "inventory" && currentView === "inv-add") return { from: state.invDate, to: state.invDate };
+    var r = state.ranges[type === "inventory" ? "inv" : "dash"];
+    return r ? { from: r.preset === "all" ? "" : r.from, to: r.to } : { from: t, to: t };
+  }
+
+  function openPdf(type, preset) {
+    var T = PDF_TYPES[type], d = Object.assign(pdfDefaults(type), preset || {}), f = pdfForm.elements, share = canShareFiles();
+    pdfType = type;
+    pdfTerm = (d.term || "").trim().toLowerCase();
+    var found = pdfTerm ? state.customers.filter(function (c) { return hits(c, pdfTerm); }) : [];
+    if (!found.length) pdfTerm = "";
+    $("#pdfTitle").textContent = T.title;
+    $("#pdfOutlet").textContent = type === "inventory" ? "Inventory" : BRANCHES[state.salesBranch];
+    $("#pdfDates").hidden = !T.date;
+    f.from.value = d.from || ""; f.to.value = d.to || "";
+    $("#pdfCustBox").hidden = !T.cust || (T.cust === "search" && !pdfTerm);
+    f.customer.innerHTML = '<option value="">All customers</option>' +
+      (pdfTerm ? '<option value="~">Matching “' + esc(pdfTerm) + "” (" + found.length + ")</option>" : "") +
+      (T.cust === "all" ? state.customers.slice().sort(byName).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(customerLabel(c)) + "</option>"; }).join("") : "");
+    f.customer.value = d.cust || (pdfTerm ? "~" : "");
+    $("#pdfOptBox").hidden = !T.opts;
+    f.opt.innerHTML = (T.opts || []).map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("");
+    $("#pdfWarn").hidden = !(hasUnsaved() && /^(credit|bill|dues|customers|summary)$/.test(type));
+    $("#pdfShare").hidden = !share;
+    $("#pdfHint").textContent = share ? "Share opens WhatsApp, email and other apps on this device." : "To send it on WhatsApp or email, download it first, then attach the file.";
+    pdfChanged();
+    pdfBack = document.activeElement;
+    pdfBox.hidden = false;
+    $("#pdfSave").focus();
+    loadPdfTools().catch(function () { /* shown when a button is pressed */ });
+  }
+  function closePdf() {
+    pdfChanged();
+    pdfBox.hidden = true;
+    if (pdfBack && pdfBack.focus) pdfBack.focus();
+  }
+  // a different choice: forget the PDF already made and ignore one still being made
+  function pdfChanged() { pdfRun++; pdfReady = null; $("#pdfError").textContent = ""; pdfBusy(false); }
+  function pdfBusy(on) {
+    $("#pdfSave").disabled = $("#pdfShare").disabled = on;
+    $("#pdfSave").textContent = on ? "Making the PDF…" : "⬇ Download PDF";
+  }
+  function canShareFiles() {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(["x"], "a.pdf", { type: "application/pdf" })] })); }
+    catch (e) { return false; }
+  }
+
+  // the PDF library is loaded the first time it is needed
+  var pdfTools = null;
+  function loadPdfTools() {
+    if (!pdfTools) {
+      pdfTools = ["assets/vendor/jspdf.umd.min.js", "assets/vendor/jspdf.plugin.autotable.min.js", "assets/vendor/pdf-font.js", "assets/js/pdf.js"].reduce(function (p, src) {
+        return p.then(function () {
+          return new Promise(function (ok, bad) {
+            var s = document.createElement("script");
+            s.src = src; s.onload = ok;
+            s.onerror = function () { s.remove(); bad({ say: "The PDF tool did not load. Check the internet connection and try again." }); };
+            document.head.appendChild(s);
+          });
+        });
+      }, Promise.resolve());
+      pdfTools.catch(function () { pdfTools = null; });
+    }
+    return pdfTools;
+  }
+
+  /* ---------- contents of each PDF ---------- */
+  // day-wise milk of one customer
+  function pdfDays(rows) {
+    return {
+      title: "Day-wise milk", align: "lccrrr", head: ["Date", "½ L packets", "1 L packets", "Litres", "Rate / L", "Amount"],
+      rows: rows.map(function (e) { return [niceDate(e.delivery_date, true), e.half_qty, e.one_qty, litres(entryL(e)), money(rateFor(e.delivery_date, e.customer_id)), money(entryAmt(e))]; }),
+      foot: ["Total", sum(rows, halves), sum(rows, ones), litres(sum(rows, entryL)), "", money(sum(rows, entryAmt))],
+      empty: "No milk recorded for these dates."
+    };
+  }
+
+  // all entries of a customer from a date on, in steps of 700 days (one request returns at most 1000 rows)
+  function customerEntriesFrom(cid, from) {
+    var jobs = [], a = from < "2015-01-01" ? "2015-01-01" : from, end = addDays(todayISO(), 400);
+    for (;;) {
+      var z = addDays(a, 699);
+      if (z >= end) { jobs.push(store.getEntriesForCustomer(cid, a, FAR)); break; }
+      jobs.push(store.getEntriesForCustomer(cid, a, z));
+      a = addDays(z, 1);
+    }
+    return Promise.all(jobs).then(function (r) { return Array.prototype.concat.apply([], r); });
+  }
+
+  // one customer's bill: milk, payments and the balance brought forward from before the period
+  function pdfCustomerBill(o, c) {
+    return Promise.all([customerEntriesFrom(c.id, o.from), store.getPayments(state.salesBranch, o.from, FAR), store.getBalances()]).then(function (res) {
+      var milkAll = res[0], payAll = res[1].filter(function (p) { return p.customer_id === c.id; });
+      var b = res[2].filter(function (x) { return x.customer_id === c.id; })[0] || { credit_total: 0, paid_total: 0 };
+      var now = Number(b.credit_total) - Number(b.paid_total);
+      var rows = milkAll.filter(function (e) { return e.delivery_date <= o.to; }), pays = payAll.filter(function (p) { return p.pay_date <= o.to; });
+      var milk = sum(rows, entryAmt), paid = sum(pays, amountOf);
+      var before = now - sum(milkAll, entryAmt) + sum(payAll, amountOf), close = before + milk - paid;
+      var later = milkAll.length > rows.length || payAll.length > pays.length;
+      var endLabel = close < -0.009 ? "Advance with us" : "Balance to pay", endText = money(Math.abs(close) < 0.009 ? 0 : Math.abs(close));
+      var tables = [pdfDays(rows)];
+      if (pays.length) tables.push({
+        title: "Payments received", align: "llr", head: ["Date", "Mode", "Amount"],
+        rows: pays.map(function (p) { return [niceDate(p.pay_date, true), modeText(p.mode), money(p.amount)]; }), foot: ["Total paid", "", money(paid)]
+      });
+      tables.push({
+        title: "Balance", align: "lr", head: ["Details", "Amount"],
+        rows: [
+          before < -0.009 ? ["Advance from before", "– " + money(-before)] : ["Balance from before", money(before < 0.009 ? 0 : before)],
+          ["Milk in this period", money(milk)],
+          ["Paid in this period", (paid ? "– " : "") + money(paid)]
+        ],
+        foot: [endLabel, endText]
+      });
+      return {
+        title: "Milk Bill", party: partyOf(c),
+        stats: [["Total milk", litres(sum(rows, entryL))], ["Milk amount", money(milk)], ["Paid in this period", money(paid)], [endLabel, endText, 1]],
+        tables: tables,
+        notes: [later ? "Entries after " + niceDate(o.to) + " are not part of this bill. With them, the balance is " + signed(now) + "." : ""],
+        file: ["Bill", c.name]
+      };
+    });
+  }
+
+  // milk of several customers: total per customer, then every entry
+  function pdfMilk(o, title) {
+    return store.getEntriesInRange(o.from, o.to).then(function (rows) {
+      rows = rows.filter(function (e) { return o.has(e.customer_id); });
+      var per = {}, one = o.from === o.to, tables = [];
+      rows.forEach(function (e) { (per[e.customer_id] = per[e.customer_id] || []).push(e); });
+      var list = Object.keys(per).map(byId).sort(byName);
+      var H = sum(rows, halves), N = sum(rows, ones), L = litres(sum(rows, entryL)), A = money(sum(rows, entryAmt));
+      if (!one || !rows.length) tables.push({
+        title: "Customer-wise total", align: "llcccrr", head: ["Customer", "Phone", "Days", "½ L", "1 L", "Litres", "Amount"],
+        rows: list.map(function (c) { var p = per[c.id]; return [c.name, phoneText(c), p.length, sum(p, halves), sum(p, ones), litres(sum(p, entryL)), money(sum(p, entryAmt))]; }),
+        foot: ["Total", "", rows.length, H, N, L, A], empty: "No milk recorded for these dates."
+      });
+      if (rows.length) tables.push({
+        title: one ? "Entries" : "Day-wise entries", align: "llccrrr", head: (one ? ["Customer", "Location"] : ["Date", "Customer"]).concat(["½ L", "1 L", "Litres", "Rate / L", "Amount"]),
+        rows: rows.slice().sort(function (a, b) { return a.delivery_date === b.delivery_date ? byName(byId(a.customer_id), byId(b.customer_id)) : a.delivery_date < b.delivery_date ? -1 : 1; })
+          .map(function (e) { var c = byId(e.customer_id); return (one ? [c.name, c.location || "—"] : [niceDate(e.delivery_date), c.name]).concat([e.half_qty, e.one_qty, litres(entryL(e)), money(rateFor(e.delivery_date, e.customer_id)), money(entryAmt(e))]); }),
+        foot: ["Total", "", H, N, L, "", A]
+      });
+      return {
+        title: title, stats: [["Customers", String(list.length)], ["Packets", H + " × ½ L, " + N + " × 1 L"], ["Total milk", L], ["Total amount", A, 1]],
+        tables: tables, notes: [o.term ? "Only customers matching “" + o.term + "”." : ""], file: [title]
+      };
+    });
+  }
+
+  var PDF_MAKE = {
+    bill: function (o) { return o.cust ? pdfCustomerBill(o, o.cust) : pdfMilk(o, "Milk Bills"); },
+    credit: function (o) {
+      if (!o.cust) return pdfMilk(o, "Credit Milk Entries");
+      return customerEntriesFrom(o.cust.id, o.from).then(function (rows) {
+        rows = rows.filter(function (e) { return e.delivery_date <= o.to; });
+        return {
+          title: "Credit Milk Entries", party: partyOf(o.cust),
+          stats: [["Days delivered", String(rows.length)], ["Total milk", litres(sum(rows, entryL))], ["Total amount", money(sum(rows, entryAmt)), 1]],
+          tables: [pdfDays(rows)], file: ["Credit-Milk", o.cust.name]
+        };
+      });
+    },
+    counter: function (o) {
+      return store.getCashSales(state.salesBranch, o.from, o.to).then(function (rows) {
+        rows = rows.filter(isMode(o.opt));
+        var one = o.from === o.to, total = money(sum(rows, amountOf)), L = litres(sum(rows, entryL));
+        return {
+          title: "Counter Sales", stats: [["Cash", modeTotal(rows, "cash")], ["UPI", modeTotal(rows, "upi")], ["Milk", L], ["Total", total, 1]],
+          tables: [{
+            align: "lccrlrl", head: [one ? "Time" : "Date", "½ L", "1 L", "Litres", "Mode", "Amount", "Note"],
+            rows: rows.map(function (s) { return [one ? timeOf(s.created_at) : niceDate(s.sale_date), s.half_qty, s.one_qty, litres(entryL(s)), modeText(s.mode), money(s.amount), s.note || ""]; }),
+            foot: ["Total", sum(rows, halves), sum(rows, ones), L, "", total, ""], empty: "No counter sales for these dates."
+          }],
+          notes: [o.opt === "all" ? "" : modeText(o.opt) + " sales only."], file: ["Counter-Sales"]
+        };
+      });
+    },
+    payments: function (o) {
+      return store.getPayments(state.salesBranch, o.from, o.to).then(function (rows) {
+        rows = rows.filter(isMode(o.opt)).filter(function (p) { return o.cust ? p.customer_id === o.cust.id : byId(p.customer_id); });
+        var total = money(sum(rows, amountOf)), none = "No payments for these dates.";
+        return {
+          title: "Payments Received", party: o.cust ? partyOf(o.cust) : null,
+          stats: [["Payments", String(rows.length)], ["Cash", modeTotal(rows, "cash")], ["UPI", modeTotal(rows, "upi")], ["Total received", total, 1]],
+          tables: [o.cust ? {
+            align: "llr", head: ["Date", "Mode", "Amount"], foot: ["Total", "", total], empty: none,
+            rows: rows.map(function (p) { return [niceDate(p.pay_date, true), modeText(p.mode), money(p.amount)]; })
+          } : {
+            align: "llllrl", head: ["Date", "Customer", "Phone", "Mode", "Amount", "Note"], foot: ["Total", "", "", "", total, ""], empty: none,
+            rows: rows.map(function (p) { var c = byId(p.customer_id); return [niceDate(p.pay_date), c.name, phoneText(c), modeText(p.mode), money(p.amount), p.note || ""]; })
+          }],
+          notes: [o.opt === "all" ? "" : modeText(o.opt) + " payments only."], file: ["Payments"].concat(o.cust ? o.cust.name : [])
+        };
+      });
+    },
+    dues: function (o) {
+      return store.getBalances().then(function (bal) {
+        var m = {};
+        bal.forEach(function (b) { m[b.customer_id] = b; });
+        var rows = state.customers.map(function (c) {
+          var b = m[c.id] || {}, cr = Number(b.credit_total) || 0, pd = Number(b.paid_total) || 0;
+          return { c: c, cr: cr, pd: pd, due: Math.round((cr - pd) * 100) / 100 };
+        }).filter(function (x) { return o.opt === "due" ? x.due > 0.009 : x.cr > 0 || x.pd > 0; }).sort(function (a, b) { return b.due - a.due; });
+        var due = money(sum(rows, function (x) { return Math.max(0, x.due); }));
+        return {
+          title: "Customer Dues", stats: [["Customers who owe", String(rows.filter(function (x) { return x.due > 0.009; }).length)], ["Total due", due, 1]],
+          tables: [{
+            align: "lllrrr", head: ["Customer", "Phone", "Location", "Credit milk", "Paid", "Balance due"],
+            rows: rows.map(function (x) { return [x.c.name, phoneText(x.c), x.c.location || "—", money(x.cr), money(x.pd), signed(x.due)]; }),
+            foot: ["Total", "", "", money(sum(rows, function (x) { return x.cr; })), money(sum(rows, function (x) { return x.pd; })), due], empty: "No dues. Everyone has paid."
+          }],
+          notes: ["Credit milk minus payments, all time." + (rows.some(function (x) { return x.due < -0.009; }) ? " Advances are not subtracted from the total due." : "")], file: ["Dues"]
+        };
+      });
+    },
+    customers: function (o) {
+      return store.getBalances().then(function (bal) {
+        var m = {}, t = todayISO();
+        bal.forEach(function (b) { m[b.customer_id] = Number(b.credit_total) - Number(b.paid_total); });
+        var list = state.customers.filter(function (c) { return o.has(c.id); }).sort(byName);
+        return {
+          title: "Customer List", stats: [["Customers", String(list.length)]],
+          tables: [{
+            align: "lllrr", head: ["Customer", "Phone", "Location", "Rate / L", "Balance due"], empty: "No customers yet.",
+            rows: list.map(function (c) { var p = planOf(c.id, t); return [c.name, phoneText(c), c.location || "—", planName(p) + " " + money(priceOn(p, t)), signed(m[c.id] || 0)]; })
+          }],
+          notes: [o.term ? "Only customers matching “" + o.term + "”." : ""], file: ["Customers"]
+        };
+      });
+    },
+    summary: function (o) {
+      var br = state.salesBranch;
+      return Promise.all([store.getEntriesInRange(o.from, o.to), store.getCashSales(br, o.from, o.to), store.getPayments(br, o.from, o.to)]).then(function (r) {
+        var days = {}, day = function (d) { return (days[d] = days[d] || { l: 0, s: 0, c: 0, p: 0 }); };
+        r[0].filter(function (e) { return byId(e.customer_id); }).forEach(function (e) { var x = day(e.delivery_date); x.l += entryL(e); x.c += entryAmt(e); });
+        r[1].forEach(function (s) { var x = day(s.sale_date); x.l += entryL(s); x.s += s.amount; });
+        r[2].forEach(function (p) { day(p.pay_date).p += p.amount; });
+        var keys = Object.keys(days).sort(), tot = function (f) { return sum(keys, function (k) { return days[k][f]; }); };
+        return {
+          title: "Sales Summary", stats: [["Milk sold", litres(tot("l"))], ["Counter sales", money(tot("s"))], ["Credit sales", money(tot("c"))], ["Total sales", money(tot("s") + tot("c")), 1]],
+          tables: [{
+            align: "lrrrrr", head: ["Date", "Milk", "Counter", "Credit", "Total sales", "Dues collected"],
+            rows: keys.map(function (k) { var x = days[k]; return [niceDate(k, true), litres(x.l), money(x.s), money(x.c), money(x.s + x.c), money(x.p)]; }),
+            foot: ["Total", litres(tot("l")), money(tot("s")), money(tot("c")), money(tot("s") + tot("c")), money(tot("p"))], empty: "No sales for these dates."
+          }],
+          notes: ["Dues collected are payments from credit customers. They are not added to Total sales."], file: ["Sales-Summary"]
+        };
+      });
+    },
+    inventory: function (o) {
+      return store.getPurchases(o.from, o.to).then(function (rows) {
+        var total = money(sum(rows, function (p) { return p.total; })), units = {};
+        rows.forEach(function (p) { units[p.unit] = (units[p.unit] || 0) + p.quantity; });
+        return {
+          title: "Inventory Purchases",
+          stats: [["Purchases", String(rows.length)], ["Quantity", Object.keys(units).map(function (u) { return qtyText(units[u], u); }).join(" • ") || "0"], ["Total spent", total, 1]],
+          tables: [{
+            align: "lllrrrl", head: ["Date", "Item", "Vendor", "Quantity", "Price / unit", "Total", "Note"],
+            rows: rows.map(function (p) { return [niceDate(p.purchase_date), p.item, p.vendor || "—", qtyText(p.quantity, p.unit), money(p.price_per_unit), money(p.total), p.note || ""]; }),
+            foot: ["Total", "", "", "", "", total, ""], empty: "No inventory added for these dates."
+          }],
+          file: ["Inventory"]
+        };
+      });
+    }
+  };
+
+  // make (or reuse) the PDF for what is chosen in the window
+  function makePdf() {
+    if (pdfReady) return Promise.resolve(pdfReady);
+    var type = pdfType, T = PDF_TYPES[type], f = pdfForm.elements, pick = f.customer.value, today = todayISO();
+    var o = { opt: f.opt.value || "all", cust: pick && pick !== "~" ? byId(pick) : null, term: pick === "~" ? pdfTerm : "" };
+    var outlet = type === "inventory" ? "Inventory" : "Outlet: " + BRANCHES[state.salesBranch];
+    o.has = function (cid) { var c = byId(cid); return !!c && (!o.term || hits(c, o.term)); };
+    if (T.date) {
+      o.to = f.to.value || f.from.value; o.from = f.from.value || ALL_FROM;
+      if (!o.to) return Promise.reject({ say: "Choose the dates." });
+      if (o.from > o.to) { var x = o.from; o.from = o.to; o.to = x; f.from.value = o.from; f.to.value = o.to; }
+    }
+    return Promise.all([PDF_MAKE[type](o), loadPdfTools()]).then(function (r) {
+      var spec = r[0], all = o.from === ALL_FROM;
+      spec.period = !T.date ? "As on " + niceDate(today) : all ? "Up to " + niceDate(o.to) : rangeText(o.from, o.to);
+      spec.outlet = outlet;
+      spec.madeOn = niceDate(today) + ", " + timeOf(new Date().toISOString());
+      var when = !T.date ? [today] : all ? ["up-to", o.to] : o.from === o.to ? [o.from] : [o.from, "to", o.to];
+      var name = ["KanveRAW"].concat(spec.file, when).join("-").replace(/[\s.,'’&\\/:*?"<>|]+/g, "-").replace(/-{2,}/g, "-") + ".pdf";
+      return window.KFPdf.build(spec).then(function (blob) { return { blob: blob, name: name, title: spec.title }; });
+    });
+  }
+  function withPdf(use) {
+    var run = ++pdfRun;
+    $("#pdfError").textContent = "";
+    pdfBusy(true);
+    makePdf().then(function (p) {
+      if (run !== pdfRun) return; // window closed or something else chosen meanwhile
+      pdfReady = p;
+      return use(p);
+    }).catch(function (e) {
+      if (run !== pdfRun) return;
+      console.error(e);
+      $("#pdfError").textContent = (e && e.say) || "The PDF could not be made. " + ((e && e.message) || "Please try again.");
+    }).then(function () { if (run === pdfRun) pdfBusy(false); });
+  }
+  function savePdf(p) {
+    var a = document.createElement("a"), url = URL.createObjectURL(p.blob);
+    a.href = url; a.download = p.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    toast("PDF downloaded");
+  }
+  pdfForm.addEventListener("submit", function (e) { e.preventDefault(); withPdf(savePdf); });
+  $("#pdfShare").addEventListener("click", function () {
+    withPdf(function (p) {
+      return navigator.share({ files: [new File([p.blob], p.name, { type: "application/pdf" })], title: p.title }).catch(function (e) {
+        if (e && e.name === "AbortError") return; // share sheet closed
+        // the browser wants a fresh tap when making the PDF took long
+        if (e && e.name === "NotAllowedError") { $("#pdfError").textContent = "The PDF is ready. Tap Share again."; return; }
+        throw e;
+      });
+    });
+  });
+  pdfForm.addEventListener("change", pdfChanged);
+  pdfForm.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pdfr]");
+    if (!b) return;
+    var k = b.dataset.pdfr, t = todayISO(), r = k === "today" ? [t, t] : k === "month" ? [monthRange(0)[0], t] : k === "last" ? monthRange(-1) : ["", t];
+    pdfForm.elements.from.value = r[0]; pdfForm.elements.to.value = r[1];
+    pdfChanged();
+  });
+  pdfBox.addEventListener("click", function (e) { if (e.target === pdfBox || e.target.closest("#pdfClose")) closePdf(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !pdfBox.hidden) closePdf(); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pdf]");
+    if (!b) return;
+    var cid = b.dataset.pdfcid;
+    openPdf(b.dataset.pdf, cid ? { cust: cid, from: monthRange(0)[0], to: todayISO() } : null);
   });
 
   /* ==========================================================

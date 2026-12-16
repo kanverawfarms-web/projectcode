@@ -131,6 +131,7 @@
             <p class="hero__kicker" id="dGreet">Good morning</p>
             <h2 id="dTitle">Padmashali Township at a glance</h2>
             <p id="dSub">Today</p>
+            <button class="hero__cta" type="button" data-pdf="summary">📄 Save as PDF</button>
           </div>
           <div class="range" data-for="dash">
             <div class="range__chips">
@@ -232,11 +233,11 @@
           <div class="panel">
             <div class="panel__head">
               <div><h2>Counter Sales</h2><p class="muted small" id="cashDayLbl"></p></div>
-              <div class="date-nav">
+              <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" data-pdf="counter">📄 Save as PDF</button><div class="date-nav">
                 <button class="icon-btn" id="cashPrev" aria-label="Previous day">‹</button>
                 <input type="date" id="cashDate" aria-label="Sales date" />
                 <button class="icon-btn" id="cashNext" aria-label="Next day">›</button>
-              </div>
+              </div></div>
             </div>
             <div class="mini-stats">
               <div><small>Cash</small><b id="cashTotCash">₹0</b></div>
@@ -282,7 +283,7 @@
             <div class="panel">
               <div class="panel__head">
                 <div><h2>Customers with dues</h2><p class="muted small">Credit milk minus payments, all time.</p></div>
-                <div class="due-total">Total due <b id="duesTotal">₹0</b></div>
+                <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" data-pdf="dues">📄 Save as PDF</button><div class="due-total">Total due <b id="duesTotal">₹0</b></div></div>
               </div>
               <div class="table-wrap">
                 <table class="grid">
@@ -294,6 +295,7 @@
             <div class="panel">
               <div class="panel__head">
                 <div><h2>Payments received</h2><p class="muted small">Last 60 days</p></div>
+                <button class="btn btn--ghost btn--sm" type="button" data-pdf="payments">📄 Save as PDF</button>
               </div>
               <div class="table-wrap">
                 <table class="grid">
@@ -314,6 +316,7 @@
             <h2>Inventory at a glance</h2>
             <p id="iSub">This month</p>
             <button class="hero__cta" data-goto="inv-add">＋ Add inventory</button>
+            <button class="hero__cta" type="button" data-pdf="inventory">📄 Save as PDF</button>
           </div>
           <div class="range" data-for="inv">
             <div class="range__chips">
@@ -398,11 +401,11 @@
           <div class="panel">
             <div class="panel__head">
               <div><h2>Inventory added</h2><p class="muted small" id="invDayLbl"></p></div>
-              <div class="date-nav">
+              <div class="toolbar"><button class="btn btn--ghost btn--sm" type="button" data-pdf="inventory">📄 Save as PDF</button><div class="date-nav">
                 <button class="icon-btn" id="invPrev" aria-label="Previous day">‹</button>
                 <input type="date" id="invDate" aria-label="Purchase date" />
                 <button class="icon-btn" id="invNext" aria-label="Next day">›</button>
-              </div>
+              </div></div>
             </div>
             <div class="table-wrap">
               <table class="grid">
@@ -437,6 +440,7 @@
                 <button class="icon-btn" id="nextDay" aria-label="Next day">›</button>
               </div>
               <input type="search" id="dailySearch" class="search" placeholder="Search customer by name…" aria-label="Search customer by name" />
+              <button class="btn btn--ghost btn--sm" type="button" data-pdf="credit">📄 Save as PDF</button>
             </div>
           </div>
 
@@ -511,7 +515,7 @@
           <div class="panel">
             <div class="panel__head">
               <h2>All Customers <span class="count" id="customerCount">0</span></h2>
-              <input type="search" id="customerSearch" class="search" placeholder="Search name, phone or location…" aria-label="Search customers" />
+              <div class="toolbar"><input type="search" id="customerSearch" class="search" placeholder="Search name, phone or location…" aria-label="Search customers" /><button class="btn btn--ghost btn--sm" type="button" data-pdf="customers">📄 Save as PDF</button></div>
             </div>
             <div class="table-wrap">
               <table class="grid">
@@ -576,7 +580,7 @@
             <div class="panel">
               <div class="panel__head">
                 <h3>Day-wise details</h3>
-                <button class="btn btn--ghost btn--sm" id="printBill">🖨️ Print bill</button>
+                <div class="row-btns"><button class="btn btn--lime btn--sm" type="button" data-pdf="bill">📄 Save bill as PDF</button><button class="btn btn--ghost btn--sm" id="printBill">🖨️ Print bill</button></div>
               </div>
               <div class="table-wrap">
                 <table class="grid">
@@ -615,7 +619,7 @@
               <h3 id="aTitle">All customers</h3>
               <p class="muted" id="aRange"></p>
             </div>
-            <button class="btn btn--ghost btn--sm" id="printAll">🖨️ Print</button>
+            <div class="row-btns"><button class="btn btn--lime btn--sm" type="button" data-pdf="bill">📄 Save as PDF</button><button class="btn btn--ghost btn--sm" id="printAll">🖨️ Print</button></div>
           </div>
 
           <div class="bill-summary bill-summary--all">
@@ -795,6 +799,37 @@
 
       </main>
     </div>
+  </div>
+
+  <!-- Save as PDF (used by every screen) -->
+  <div class="modal" id="pdfBox" hidden>
+    <form class="modal__card" id="pdfForm" role="dialog" aria-modal="true" aria-labelledby="pdfTitle" novalidate>
+      <div class="modal__head">
+        <div><p class="muted small">Save as PDF · <span id="pdfOutlet"></span></p><h2 id="pdfTitle">Milk Bill</h2></div>
+        <button class="icon-btn" type="button" id="pdfClose" aria-label="Close">×</button>
+      </div>
+      <label id="pdfCustBox">Customer<select name="customer"></select></label>
+      <div id="pdfDates">
+        <div class="two">
+          <label>From<input type="date" name="from" /></label>
+          <label>To<input type="date" name="to" /></label>
+        </div>
+        <div class="quick-range">
+          <button type="button" class="chip" data-pdfr="today">Today</button>
+          <button type="button" class="chip" data-pdfr="month">This month</button>
+          <button type="button" class="chip" data-pdfr="last">Last month</button>
+          <button type="button" class="chip" data-pdfr="all">All dates</button>
+        </div>
+      </div>
+      <label id="pdfOptBox">Show<select name="opt"></select></label>
+      <p class="modal__warn" id="pdfWarn" hidden>Some milk entries are not saved yet. They will not be in the PDF.</p>
+      <p class="form-error" id="pdfError" role="alert"></p>
+      <div class="modal__btns">
+        <button class="btn btn--dark" type="submit" id="pdfSave">⬇ Download PDF</button>
+        <button class="btn btn--lime" type="button" id="pdfShare" hidden>Share</button>
+      </div>
+      <p class="muted small" id="pdfHint"></p>
+    </form>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
