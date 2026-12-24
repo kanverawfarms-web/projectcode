@@ -4,8 +4,15 @@
 -- Safe to run again.
 --
 -- How it fits together
--- * A customer logs in to the app with their phone number + SMS code.
---   Their login is linked to their customer record (customers.user_id).
+-- * A customer logs in to the app with their phone number + SMS code, sent by
+--   Firebase Authentication. Supabase accepts the Firebase login (Authentication
+--   → Third-party Auth → Firebase) and the database reads the user id and phone
+--   number from the verified Firebase token. Their login is linked to their
+--   customer record (customers.user_id = the Firebase user id).
+-- * Firebase logins reach the database as the "anon" role with the token's
+--   claims, so no Firebase Cloud Function is needed. Every customer rule below
+--   checks the token through app_uid(); requests without a Firebase token get
+--   nothing.
 -- * deliveries stays the ONE record of milk given. The admin fills it as
 --   today; the app only reads it. So admin and app always show the same.
 -- * The app adds: a daily plan (daily_plans), pauses, one-time orders and
@@ -14,7 +21,15 @@
 -- ==========================================================
 
 -- 1) Link customers to app logins
-alter table public.customers add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.customers add column if not exists user_id text;
+-- an earlier version linked Supabase logins (uuid); Firebase user ids are text
+do $$
+begin
+  if (select data_type from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'user_id') = 'uuid' then
+    alter table public.customers drop constraint if exists customers_user_id_fkey;
+    alter table public.customers alter column user_id type text using null;
+  end if;
+end $$;
 alter table public.customers add column if not exists approved boolean not null default true; -- false = signed up in the app, waiting for the admin
 alter table public.customers add column if not exists joined_app_at timestamptz;
 create index if not exists customers_user_idx on public.customers (user_id);
@@ -121,17 +136,43 @@ language sql immutable set search_path = '' as $$
   select to_char(d, 'FMDD Mon');
 $$;
 
+-- The signed-in app user: Firebase user id from the verified token, or null.
+-- (Supabase only lets through Firebase tokens of the project added under Third-party Auth.)
+create or replace function public.app_uid() returns text
+language sql stable set search_path = '' as $$
+  select case when (auth.jwt() ->> 'iss') like 'https://securetoken.google.com/%' then nullif(auth.jwt() ->> 'sub', '') end;
+$$;
+-- their phone number (last 10 digits) from the token
+create or replace function public.app_phone() returns text
+language sql stable set search_path = '' as $$
+  select case when public.app_uid() is not null then right(regexp_replace(coalesce(auth.jwt() ->> 'phone_number', ''), '\D', '', 'g'), 10) end;
+$$;
+
+-- Admin check that also works when a Firebase user is calling: auth.uid() would fail on a
+-- Firebase user id (not a uuid), so read the id from the token and only compare uuids.
+create or replace function public.is_admin() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare s text := auth.jwt() ->> 'sub';
+begin
+  -- step by step on purpose: the uuid cast must only run on uuid-shaped ids
+  if s is null or public.app_uid() is not null
+     or s !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return false;
+  end if;
+  return exists (select 1 from public.admins where user_id = s::uuid);
+end $$;
+
 -- customer records of the signed-in app user
 create or replace function public.my_customer_ids() returns setof uuid
 language sql stable security definer set search_path = '' as $$
-  select id from public.customers where user_id = (select auth.uid());
+  select id from public.customers where user_id = public.app_uid();
 $$;
 
 create or replace function public.app_check(cid uuid) returns public.customers
 language plpgsql stable security definer set search_path = '' as $$
 declare c public.customers;
 begin
-  select * into c from public.customers where id = cid and user_id = (select auth.uid());
+  select * into c from public.customers where id = cid and user_id = public.app_uid();
   if not found then raise exception 'Not your account' using errcode = '42501'; end if;
   return c;
 end $$;
@@ -183,12 +224,11 @@ $$;
 create or replace function public.app_link_account() returns setof public.customers
 language plpgsql security definer set search_path = '' as $$
 declare
-  uid uuid := (select auth.uid());
-  ph  text;
+  uid text := public.app_uid();
+  ph  text := public.app_phone();
   r   public.customers;
 begin
   if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
-  select right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) into ph from auth.users where id = uid;
   if ph is null or length(ph) <> 10 or ph ~ '^0*$' then raise exception 'This login has no phone number'; end if;
   for r in
     update public.customers
@@ -205,8 +245,8 @@ end $$;
 create or replace function public.app_create_profile(p_name text, p_branch text, p_location text, p_address text) returns public.customers
 language plpgsql security definer set search_path = '' as $$
 declare
-  uid uuid := (select auth.uid());
-  ph  text;
+  uid text := public.app_uid();
+  ph  text := public.app_phone();
   c   public.customers;
 begin
   if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
@@ -215,7 +255,6 @@ begin
   if length(p_name) < 2 or length(p_name) > 60 then raise exception 'Enter your name'; end if;
   if p_branch not in ('padmashali', 'asrao') then raise exception 'Choose your nearest outlet'; end if;
   if p_address is null or length(p_address) > 300 or length(coalesce(p_location, '')) > 80 then raise exception 'Enter your delivery address'; end if;
-  select right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) into ph from auth.users where id = uid;
   if ph is null or length(ph) <> 10 then raise exception 'This login has no phone number'; end if;
   insert into public.customers (name, phone, location, address, branch, user_id, approved, joined_app_at)
   values (p_name, ph, p_location, p_address, p_branch, uid, false, now())
@@ -383,7 +422,7 @@ end $$;
 -- Milk and payment records stay with Kanveraw Farms for billing; the login, its link and messages are removed.
 create or replace function public.app_delete_account() returns void
 language plpgsql security definer set search_path = '' as $$
-declare uid uuid := (select auth.uid()); r record;
+declare uid text := public.app_uid(); r record;
 begin
   if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
   for r in select id, name from public.customers where user_id = uid loop
@@ -392,12 +431,7 @@ begin
     perform public.log_activity(r.id, 'deleted', r.name || ' deleted their app account');
   end loop;
   update public.customers set user_id = null where user_id = uid;
-  begin
-    delete from auth.users where id = uid;
-  exception when insufficient_privilege then
-    -- the account is already unlinked; the admin removes the login under Authentication → Users
-    perform public.log_activity(null, 'deleted', 'Remove app login ' || uid || ' under Authentication → Users');
-  end;
+  -- the app then deletes the Firebase login
 end $$;
 
 -- ==========================================================
@@ -537,8 +571,12 @@ create trigger pauses_admin after insert or delete on public.pauses
 -- Access
 -- ==========================================================
 revoke all on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity from anon;
+revoke insert, update, delete, truncate on public.customers, public.deliveries, public.payments from anon;
 grant select, insert, update, delete on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+-- app users (Firebase token, role anon) may only SELECT, and only their own rows (policies below)
+grant select on public.customers, public.deliveries, public.payments, public.app_settings,
+  public.daily_plans, public.pauses, public.orders, public.notifications to anon;
 
 alter table public.app_settings  enable row level security;
 alter table public.daily_plans   enable row level security;
@@ -559,15 +597,15 @@ end $$;
 
 -- customers in the app: read their own rows only (all changes go through the app_* functions)
 drop policy if exists "customers read own record" on public.customers;
-create policy "customers read own record" on public.customers for select to authenticated using (user_id = (select auth.uid()));
+create policy "customers read own record" on public.customers for select to anon, authenticated using (user_id = (select public.app_uid()));
 drop policy if exists "customers read own settings" on public.app_settings;
-create policy "customers read own settings" on public.app_settings for select to authenticated using (true);
+create policy "customers read own settings" on public.app_settings for select to anon, authenticated using ((select public.app_uid()) is not null or (select public.is_admin()));
 do $$
 declare t text;
 begin
   foreach t in array array['deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications'] loop
     execute format('drop policy if exists "customers read own %1$s" on public.%1$I', t);
-    execute format('create policy "customers read own %1$s" on public.%1$I for select to authenticated using (customer_id in (select public.my_customer_ids()))', t);
+    execute format('create policy "customers read own %1$s" on public.%1$I for select to anon, authenticated using (customer_id in (select public.my_customer_ids()))', t);
   end loop;
 end $$;
 
@@ -578,7 +616,7 @@ begin
   for f in
     select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public'
-       and p.proname in ('ist_today', 'app_first_day', 'qty_text', 'day_text', 'my_customer_ids', 'app_check', 'rate_on', 'planned_on',
+       and p.proname in ('app_uid', 'app_phone', 'ist_today', 'app_first_day', 'qty_text', 'day_text', 'my_customer_ids', 'app_check', 'rate_on', 'planned_on',
                          'log_activity', 'notify_customer', 'on_delivery_change', 'on_payment_change', 'on_order_change', 'on_customer_approved', 'on_plan_by_admin',
                          'app_link_account', 'app_create_profile', 'app_update_profile', 'app_set_plan', 'app_add_pause', 'app_end_pause', 'app_place_order',
                          'app_cancel_order', 'app_summary', 'app_days', 'app_statement', 'app_mark_read', 'app_delete_account', 'admin_planned', 'admin_deliver_order')
@@ -588,10 +626,21 @@ begin
   for f in
     select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and (p.proname like 'app\_%' or p.proname like 'admin\_%' or p.proname in ('ist_today', 'my_customer_ids'))
-       and p.proname not in ('app_check')
+       and p.proname not in ('app_check', 'app_phone')
   loop
     execute 'grant execute on function ' || f || ' to authenticated';
   end loop;
+  -- Firebase app users arrive as anon: app_* only (each refuses calls without a Firebase token)
+  for f in
+    select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and (p.proname like 'app\_%' or p.proname in ('ist_today', 'my_customer_ids'))
+       and p.proname not in ('app_check', 'app_phone')
+  loop
+    execute 'grant execute on function ' || f || ' to anon';
+  end loop;
+  -- used inside the read policies
+  execute 'grant execute on function public.app_uid() to anon, authenticated';
+  execute 'grant execute on function public.is_admin() to anon, authenticated';
 end $$;
 
 -- live updates in the app and the admin panel
@@ -608,11 +657,12 @@ begin
 end $$;
 
 -- ==========================================================
--- AFTER RUNNING THIS FILE (Supabase Dashboard)
--- a) Authentication → Sign In / Providers → Phone: turn it ON and choose the SMS provider.
---    Until the SMS provider is ready, add test numbers under "Test Phone Numbers and OTPs"
---    (e.g. 919000000001=123456) so the app can be tried without real SMS.
--- b) Authentication → Sign In / Providers: turn ON "Allow new users to sign up".
---    This is safe: new logins see nothing except their own customer record;
---    only users in public.admins can open the admin panel.
+-- AFTER RUNNING THIS FILE
+-- a) Supabase Dashboard → Authentication → Third-party Auth → Add provider → Firebase,
+--    and enter your Firebase Project ID. Supabase then accepts the app's Firebase logins.
+-- b) Firebase console → Authentication → Sign-in method → Phone: turn it ON.
+--    Settings → SMS region policy: allow India. Add test numbers there to try the app
+--    without real SMS (e.g. +91 90000 00001, code 123456).
+-- Supabase's own Phone provider is NOT needed, and "Allow new users to sign up" can stay OFF
+-- (that setting is for Supabase logins; the admin login is unchanged).
 -- ==========================================================

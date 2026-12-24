@@ -24,13 +24,14 @@
     <div class="auth">
       <img src="../assets/img/logo-farms.png" alt="Kanveraw Farms" class="auth__logo" />
       <h1>Fresh buffalo milk<br />at your door</h1>
-      <p class="muted">Log in with your mobile number. We'll send you a code by SMS.</p>
+      <p class="muted">Log in with your mobile number. We'll send you a code by SMS (standard SMS rates may apply).</p>
       <form id="phoneForm" class="card stack" novalidate>
         <label>Mobile number
           <div class="phone-in"><span>+91</span><input type="tel" name="phone" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number" /></div>
         </label>
         <p class="err" id="phoneErr" role="alert"></p>
         <button class="btn btn--dark btn--block" type="submit">Send code</button>
+        <div id="recaptchaBox"></div>
       </form>
       <form id="codeForm" class="card stack" novalidate hidden>
         <p>Enter the 6-digit code sent to <b id="codePhone"></b></p>
@@ -83,6 +84,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="../assets/vendor/supabase.min.js"></script>
+  <script src="../assets/vendor/firebase-app-compat.js"></script>
+  <script src="../assets/vendor/firebase-auth-compat.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

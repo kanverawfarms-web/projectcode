@@ -8,7 +8,10 @@
     SUPABASE_URL: "https://vexfilwtjylluamjzpwo.supabase.co",
     SUPABASE_ANON_KEY: "sb_publishable_Y0saML5saRLTX0PdSphygA_r9XYm_TU",
     SITE: "https://kanverawfarms.com",
-    VERSION: "1.0.0"
+    VERSION: "1.0.0",
+    // Firebase project for the SMS login (Firebase console → Project settings → Your apps → Web app → Config).
+    // These values are public by design; Firebase and Supabase check the login itself.
+    FIREBASE: null // e.g. { apiKey: "…", authDomain: "….firebaseapp.com", projectId: "…", appId: "…" }
   };
   // test builds point the app at another server (never set in the real app)
   if (window.KF_APP_CONFIG) Object.assign(CONFIG, window.KF_APP_CONFIG);
@@ -62,7 +65,13 @@
   function sayError(e) {
     var m = (e && (e.message || e.error_description)) || "";
     if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(m)) return "No internet connection. Please try again.";
-    if (/JWT|session|log in again|refresh token/i.test(m)) return "Please log in again.";
+    var code = (e && e.code) || "";
+    if (/invalid-verification-code|code-expired|invalid-verification-id|session-expired/i.test(code + m)) return "That code is wrong or has expired. Check it, or ask for a new one.";
+    if (/too-many-requests|quota-exceeded|TOO_MANY/i.test(code + m)) return "Too many tries. Please wait a while and try again.";
+    if (/invalid-phone-number|INVALID_PHONE/i.test(code + m)) return "Enter your 10-digit mobile number.";
+    if (/network-request-failed/i.test(code + m)) return "No internet connection. Please try again.";
+    if (/captcha|app-not-authorized|missing-client-identifier|invalid-app-credential/i.test(code + m)) return "Login could not start on this device. Please update the app or try again later.";
+    if (/JWT|session|log in again|refresh token|requires-recent-login/i.test(m)) return "Please log in again.";
     return m || "Something went wrong. Please try again.";
   }
   function fail(e) { console.error(e); toast(sayError(e), true); }
@@ -104,7 +113,63 @@
   }
 
   /* ---------- data ---------- */
-  var sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+  /* ---------- login (Firebase phone auth) ----------
+     In the Android app the native Firebase plugin sends the SMS (no captcha, can read the code itself);
+     in a browser the Firebase web SDK does it with an invisible reCAPTCHA. Both give a Firebase ID token,
+     which Supabase accepts (Authentication → Third-party Auth → Firebase). */
+  var Auth = (function () {
+    var FBP = plugin("FirebaseAuthentication");
+    if (FBP) {
+      var verificationId = null, phone = null, autoDone = null;
+      FBP.addListener("phoneVerificationCompleted", function () { if (autoDone) autoDone(); });
+      return {
+        ready: function () { return FBP.getCurrentUser().then(function (r) { return r.user; }); },
+        token: function () {
+          return FBP.getCurrentUser().then(function (r) { return r.user ? FBP.getIdToken().then(function (t) { return t.token; }) : null; }).catch(function () { return null; });
+        },
+        // resolves "code" when the SMS is on its way, or "done" when Android verified the number by itself
+        send: function (ph, resend) {
+          phone = ph;
+          return new Promise(function (resolve, reject) {
+            var subs = [], finish = function (fn, v) { subs.forEach(function (p) { p.then(function (h) { h.remove(); }); }); fn(v); };
+            subs.push(FBP.addListener("phoneCodeSent", function (e) { verificationId = e.verificationId; finish(resolve, "code"); }));
+            subs.push(FBP.addListener("phoneVerificationFailed", function (e) { finish(reject, { code: e.code, message: e.message }); }));
+            subs.push(FBP.addListener("phoneVerificationCompleted", function (e) { if (e.user) finish(resolve, "done"); }));
+            FBP.signInWithPhoneNumber({ phoneNumber: ph, resendCode: !!resend }).catch(function (e) { finish(reject, e); });
+          });
+        },
+        confirm: function (code) { return FBP.confirmVerificationCode({ verificationId: verificationId, verificationCode: code }); },
+        onAuto: function (fn) { autoDone = fn; },
+        signOut: function () { return FBP.signOut(); },
+        deleteUser: function () { return FBP.deleteUser(); }
+      };
+    }
+    if (!CONFIG.FIREBASE || !window.firebase) return null;
+    firebase.initializeApp(CONFIG.FIREBASE);
+    var auth = firebase.auth(), confirmation = null, verifier = null;
+    if (CONFIG.FIREBASE_EMULATOR) auth.useEmulator(CONFIG.FIREBASE_EMULATOR, { disableWarnings: true }); // tests only
+    auth.languageCode = "en";
+    var newVerifier = function () {
+      if (verifier) { try { verifier.clear(); } catch (e) { /* already gone */ } }
+      $("#recaptchaBox").innerHTML = "<div></div>";
+      verifier = new firebase.auth.RecaptchaVerifier($("#recaptchaBox div"), { size: "invisible" });
+      return verifier;
+    };
+    return {
+      ready: function () { return new Promise(function (ok) { var stop = auth.onAuthStateChanged(function (u) { stop(); ok(u); }); }); },
+      token: function () { return auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null); },
+      send: function (ph) {
+        return auth.signInWithPhoneNumber(ph, newVerifier()).then(function (c) { confirmation = c; return "code"; });
+      },
+      confirm: function (code) { return confirmation.confirm(code); },
+      onAuto: function () { /* only on Android */ },
+      signOut: function () { return auth.signOut(); },
+      deleteUser: function () { return auth.currentUser ? auth.currentUser.delete() : Promise.resolve(); }
+    };
+  })();
+  var sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+    accessToken: function () { return Auth ? Auth.token() : Promise.resolve(null); }
+  });
   var S = { list: [], cid: null, sum: null, channel: null };
   var cust = function () { return S.sum && S.sum.customer; };
   var rpc = function (fn, args) { return sb.rpc(fn, args || {}).then(function (r) { if (r.error) throw r.error; return r.data; }); };
@@ -142,9 +207,18 @@
       if (n-- <= 0) { b.disabled = false; clearInterval(resendTimer); }
     }, 1000);
   }
-  function sendCode() {
-    return sb.auth.signInWithOtp({ phone: "+91" + loginPhone }).then(function (r) { if (r.error) throw r.error; });
+  function sendCode(resend) {
+    if (!Auth) return Promise.reject(new Error("Login is being set up. Please try again later."));
+    return Auth.send("+91" + loginPhone, resend);
   }
+  // Android can confirm the number by itself (reads the SMS): log straight in
+  var loggingIn = false;
+  var autoLogin = function () {
+    if (loggingIn || !$("#sLogin").classList.contains("is-on")) return;
+    loggingIn = true; clearInterval(resendTimer);
+    afterLogin().catch(fail).then(function () { loggingIn = false; });
+  };
+  if (Auth) Auth.onAuto(autoLogin);
   phoneForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var err = $("#phoneErr"), btn = $("button", phoneForm), d = phoneForm.elements.phone.value.replace(/\D/g, "");
@@ -153,14 +227,15 @@
     if (!/^[6-9]\d{9}$/.test(d)) { err.textContent = "Enter your 10-digit mobile number."; return; }
     loginPhone = d;
     btn.disabled = true; btn.textContent = "Sending…";
-    sendCode().then(function () {
+    sendCode().then(function (how) {
+      if (how === "done") { autoLogin(); return; }
       phoneForm.hidden = true; codeForm.hidden = false;
       $("#codePhone").textContent = "+91 " + d.slice(0, 5) + " " + d.slice(5);
       codeForm.elements.code.value = "";
       codeForm.elements.code.focus();
       startResend();
     }).catch(function (e2) {
-      err.textContent = /rate|security purposes|seconds/i.test(e2.message || "") ? "Please wait a minute before asking for another code." : sayError(e2);
+      err.textContent = sayError(e2);
     }).then(function () { btn.disabled = false; btn.textContent = "Send code"; });
   });
   codeForm.elements.code.addEventListener("input", function () {
@@ -173,22 +248,21 @@
     err.textContent = "";
     if (!/^\d{6}$/.test(code)) { err.textContent = "Enter the 6-digit code."; return; }
     btn.disabled = true; btn.textContent = "Checking…";
-    sb.auth.verifyOtp({ phone: "+91" + loginPhone, token: code, type: "sms" }).then(function (r) {
-      if (r.error) throw r.error;
+    Auth.confirm(code).then(function () {
       clearInterval(resendTimer);
       return afterLogin();
     }).catch(function (e2) {
-      err.textContent = /expired|invalid|token/i.test(e2.message || "") ? "That code is wrong or has expired. Check it, or ask for a new one." : sayError(e2);
+      err.textContent = sayError(e2);
     }).then(function () { btn.disabled = false; btn.textContent = "Verify and continue"; });
   });
   $("#changePhone").addEventListener("click", function () { clearInterval(resendTimer); codeForm.hidden = true; phoneForm.hidden = false; phoneForm.elements.phone.focus(); });
   $("#resendCode").addEventListener("click", function () {
-    sendCode().then(function () { toast("A new code is on its way"); startResend(); }).catch(fail);
+    sendCode(true).then(function (how) { if (how === "done") { autoLogin(); return; } toast("A new code is on its way"); startResend(); }).catch(fail);
   });
   document.addEventListener("click", function (e) {
     if (!e.target.closest("[data-logout]")) return;
     ask("Log out?", "You can log in again with your mobile number.", "Log out").then(function (yes) {
-      if (yes) sb.auth.signOut().then(showLogin, showLogin);
+      if (yes) Auth.signOut().then(showLogin, showLogin);
     });
   });
 
@@ -708,8 +782,11 @@
       $("#delGo", card).addEventListener("click", function () {
         if ($("#delWord", card).value.trim().toUpperCase() !== "DELETE") { toast("Type DELETE to confirm.", true); return; }
         this.disabled = true;
-        rpc("app_delete_account").then(function () { closeSheet(); toast("Your account was deleted"); return sb.auth.signOut(); })
-          .then(showLogin, function (e2) { fail(e2); showLogin(); });
+        rpc("app_delete_account").then(function () {
+          closeSheet(); toast("Your account was deleted");
+          // the login itself; if Firebase wants a fresh login first, the account is already unlinked, so just log out
+          return Auth.deleteUser().catch(function () { return Auth.signOut(); });
+        }).then(showLogin, function (e2) { fail(e2); });
       });
     });
   };
@@ -781,13 +858,18 @@
   }
 
   /* ---------- start ---------- */
-  sb.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT") showLogin(); });
-  sb.auth.getSession().then(function (r) {
-    if (!r.data || !r.data.session) { showLogin(); return; }
+  if (!Auth) {
+    showLogin();
+    $("#phoneErr").textContent = "Login is being set up. Please try again later.";
+    $("button", phoneForm).disabled = true;
+    return;
+  }
+  Auth.ready().then(function (user) {
+    if (!user) { showLogin(); return; }
     return afterLogin();
   }).catch(function (e) {
     console.error(e);
-    if (/log in|JWT|session/i.test(sayError(e))) { sb.auth.signOut().then(showLogin, showLogin); return; }
+    if (/log in|JWT|session/i.test(sayError(e))) { Auth.signOut().then(showLogin, showLogin); return; }
     screen("sLogin");
     toast(sayError(e), true);
   });

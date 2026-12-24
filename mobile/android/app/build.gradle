@@ -16,7 +16,7 @@ android {
     namespace = "com.kanverawfarms.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.kanverawfarms.app"
+        applicationId "com.kanverawfarms"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"

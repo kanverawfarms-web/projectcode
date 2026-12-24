@@ -47,10 +47,18 @@ Keep the keystore and its password backed up outside git. Google Play keeps the 
 
 ## Play Console details
 
-- App id: `com.kanverawfarms.app`
+- App id: `com.kanverawfarms`
 - Privacy policy: https://kanverawfarms.com/privacy
 - Account deletion: in the app (Account → Delete my account) and https://kanverawfarms.com/delete-account
 - Data safety: phone number, name, address (collected, needed for delivery, not shared, encrypted in transit,
   users can ask for deletion). No ads, no location, no contacts.
-- Login for the review team: add a test phone number and code in Supabase
-  (Authentication → Sign In / Providers → Phone → Test phone numbers) and give it to Google in "App access".
+- Login for the review team: add a test phone number and code in Firebase
+  (Authentication → Sign-in method → Phone → Phone numbers for testing) and give it to Google in "App access".
+
+## Firebase (SMS login)
+
+- Project: `kanverawfarms-a16ff`; `android/app/google-services.json` is for package `com.kanverawfarms`.
+- Firebase → Project settings → Android app → add the SHA-1 and SHA-256 of every key that signs the app:
+  the debug key, the upload key and, after the first upload, the **App signing key** from
+  Play Console → Test and release → App integrity.
+- Supabase → Authentication → Third-party Auth → Firebase with the project id above.
