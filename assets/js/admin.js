@@ -287,7 +287,7 @@
         return sb.from("customers").select("*").order("name").then(check);
       },
       saveCustomer: function (c) {
-        var row = { name: c.name, phone: c.phone, location: c.location };
+        var row = { name: c.name, phone: c.phone, location: c.location, address: c.address || null };
         if (!c.id) row.branch = c.branch; // a customer stays in the location they were added to
         var q = c.id ? sb.from("customers").update(row).eq("id", c.id) : sb.from("customers").insert(row);
         return q.select().single().then(function (res) {
@@ -408,7 +408,23 @@
       },
       addPurchase: function (row) { return sb.from("inventory_purchases").insert(row).select().single().then(checkNew); },
       deletePurchase: function (id) { return sb.from("inventory_purchases").delete().eq("id", id).then(checkNew); },
-      reset: function () { return Promise.reject(new Error("Clearing data is disabled when using the database.")); }
+      reset: function () { return Promise.reject(new Error("Clearing data is disabled when using the database.")); },
+      // ---- customer app ----
+      app: {
+        planned: function (date) { return sb.rpc("admin_planned", { p_date: date }).then(checkNew); },
+        orders: function (from) { return paged(function () { return sb.from("orders").select("*").gte("deliver_on", from).order("deliver_on").order("id"); }); },
+        waitingCount: function () { return sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "placed").then(function (r) { checkNew(r); return r.count || 0; }); },
+        setOrder: function (id, patch) { return sb.from("orders").update(Object.assign({ updated_at: new Date().toISOString() }, patch)).eq("id", id).then(checkNew); },
+        deliverOrder: function (id) { return sb.rpc("admin_deliver_order", { p_id: id }).then(checkNew); },
+        activity: function () { return sb.from("app_activity").select("*").order("created_at", { ascending: false }).limit(60).then(checkNew); },
+        seenAll: function () { return sb.from("app_activity").update({ seen: true }).eq("seen", false).then(checkNew); },
+        approve: function (id) { return sb.from("customers").update({ approved: true }).eq("id", id).then(checkNew); },
+        getPlans: function (cid) { return sb.from("daily_plans").select("*").eq("customer_id", cid).order("effective_from").then(checkNew); },
+        setPlan: function (row) { return sb.from("daily_plans").upsert(row, { onConflict: "customer_id,effective_from" }).then(checkNew); },
+        live: function (cb) {
+          return sb.channel("admin-app").on("postgres_changes", { event: "INSERT", schema: "public", table: "app_activity" }, function (p) { cb(p.new); }).subscribe();
+        }
+      }
     };
   }
 
@@ -615,7 +631,7 @@
       var on = t.dataset.view === view;
       t.classList.toggle("is-active", on);
       t.setAttribute("aria-current", on ? "page" : "false");
-      if (on) title = t.textContent.replace(/^\W+/, "").trim();
+      if (on) title = Array.prototype.filter.call(t.childNodes, function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join("").trim();
     });
     $$(".view").forEach(function (v) { v.classList.toggle("is-active", v.id === "view-" + view); });
     $("#pageTitle").textContent = title || "Dashboard";
@@ -633,6 +649,7 @@
     if (view === "inv-dash") loadInvDash();
     if (view === "inv-add") loadInvDay();
     if (view === "groups") renderGroups();
+    if (view === "app") loadAppView();
   }
   $$(".tab").forEach(function (t) {
     t.addEventListener("click", function () { go(t.dataset.view); });
@@ -688,7 +705,10 @@
   }
 
   function loadDay() {
-    return store.getEntriesByDate(state.date).then(function (rows) {
+    var d = state.date;
+    return Promise.all([store.getEntriesByDate(d), loadPlanned(d)]).then(function (res) {
+      var rows = res[0];
+      if (d !== state.date) return;
       state.dayEntries = {};
       state.edits = {};
       rows.forEach(function (r) { state.dayEntries[r.customer_id] = { half: r.half_qty || 0, one: r.one_qty || 0 }; });
@@ -723,7 +743,7 @@
         : saved ? '<span class="pill pill--saved">Saved</span>'
         : '<span class="pill pill--none">No entry</span>';
       return '<tr data-cid="' + esc(c.id) + '" class="' + (changed ? "is-changed " : "") + (saved ? "has-entry" : "") + '">' +
-        '<td><button class="link-btn cust-name" data-bill="' + esc(c.id) + '">' + esc(c.name) + '</button><span class="cust-sub">' + esc(c.phone) + "</span></td>" +
+        '<td><button class="link-btn cust-name" data-bill="' + esc(c.id) + '">' + esc(c.name) + '</button><span class="cust-sub">' + esc(c.phone) + "</span>" + plannedTag(c.id) + "</td>" +
         "<td>" + esc(c.location || "—") + "</td>" +
         '<td class="c">' + stepperHTML(c.id, "half", q.half) + "</td>" +
         '<td class="c">' + stepperHTML(c.id, "one", q.one) + "</td>" +
@@ -745,6 +765,7 @@
     var n = Object.keys(state.edits).length;
     $("#dailyDirty").textContent = n ? n + " customer" + (n > 1 ? "s" : "") + " changed, not saved yet" : "All entries saved";
     $("#saveDaily").disabled = !n;
+    $("#fillPlanned").hidden = !Object.keys(state.planned || {}).length;
     renderStats();
   }
 
@@ -831,7 +852,7 @@
     $("#customerCount").textContent = state.customers.length;
     $("#customerEmpty").hidden = list.length > 0;
     $("#customerBody").innerHTML = list.map(function (c) {
-      return '<tr><td><span class="cust-name">' + esc(c.name) + "</span></td>" +
+      return '<tr><td><span class="cust-name">' + esc(c.name) + (c.user_id ? ' <span class="app-tag" title="Uses the app">📱 App</span>' : "") + (c.approved === false ? ' <span class="pill pill--new">Waiting approval</span>' : "") + "</span></td>" +
         "<td>" + esc(c.phone) + "</td>" +
         '<td class="addr">' + (c.location ? "📍 " + esc(c.location) : "—") + "</td>" +
         "<td>" + rateCell(c.id) + "</td>" +
@@ -897,12 +918,13 @@
     var c = byId(id);
     if (!c) return;
     go("customers");
-    ["id", "name", "phone", "location"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
+    ["id", "name", "phone", "location", "address"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
     cForm.dataset.origPlan = planOf(c.id, todayISO());
     planOptions(cForm.elements.plan, cForm.dataset.origPlan);
     cForm.elements.rateFrom.value = "";
     updateRateFrom();
     renderRateHistory(c.id);
+    renderCustomerPlan(c.id);
     $("#customerFormTitle").textContent = "Edit Customer";
     $("#customerSubmit").textContent = "Save changes";
     $("#customerCancel").hidden = false;
@@ -915,6 +937,7 @@
     planOptions(cForm.elements.plan, DEFAULT_PLAN);
     $("#cRateFrom").hidden = true;
     renderRateHistory(null);
+    renderCustomerPlan(null);
     $("#customerFormTitle").textContent = "Add Customer";
     $("#customerSubmit").textContent = "Add Customer";
     $("#customerCancel").hidden = true;
@@ -951,7 +974,7 @@
     var phone = normPhone(v("phone"));
     if (phone.length < 10 || phone.length > 13) return fail("phone", "Enter a valid phone number (10-digit mobile).");
 
-    var c = { id: v("id") || undefined, name: v("name"), phone: phone, location: v("location"), branch: state.salesBranch };
+    var c = { id: v("id") || undefined, name: v("name"), phone: phone, location: v("location"), address: v("address"), branch: state.salesBranch };
     var isEdit = !!c.id;
     var plan = cForm.elements.plan.value || DEFAULT_PLAN;
     var planChanged = isEdit ? !samePlan(plan, cForm.dataset.origPlan) : !samePlan(plan, DEFAULT_PLAN);
@@ -2191,6 +2214,200 @@
   });
 
   /* ==========================================================
+     CUSTOMER APP: orders, new customers and activity from the app
+     ========================================================== */
+  var APP_SETUP = "The customer app is not switched on yet. In the Supabase SQL Editor run supabase/2026-12-customer-app.sql.";
+  var ORDER_STATUS = { placed: ["Waiting", "pill--new"], accepted: ["Confirmed", "pill--saved"], delivered: ["Delivered", "pill--saved"], cancelled: ["Cancelled", "pill--none"], rejected: ["Not accepted", "pill--none"] };
+  state.appReady = !!store.app;
+  if (!store.app) $('[data-view="app"]').hidden = true;
+  state.planned = {};
+  state.orderFilter = "waiting";
+
+  var qtyShort = function (h, o) { return [h ? h + " × ½ L" : "", o ? o + " × 1 L" : ""].filter(Boolean).join(" + ") || "—"; };
+  function appMissing(e) {
+    if (e && /customer app is not switched on|does not exist|Could not find|admin_planned|app_activity/i.test(e.message || "")) { state.appReady = false; return true; }
+    return false;
+  }
+
+  // planned milk for the Credit Milk Entry date (daily plan − pauses + orders)
+  function loadPlanned(date) {
+    state.planned = {};
+    if (!state.appReady) return Promise.resolve();
+    return store.app.planned(date).then(function (list) {
+      var m = {};
+      list.forEach(function (p) { m[p.customer_id] = p; });
+      if (date === state.date) state.planned = m;
+    }).catch(function (e) { if (!appMissing(e)) console.warn(e); });
+  }
+  function plannedQty(cid) {
+    var p = state.planned[cid];
+    if (!p) return null;
+    return { half: (p.paused ? 0 : p.plan_half) + p.extra_half, one: (p.paused ? 0 : p.plan_one) + p.extra_one, p: p };
+  }
+  function plannedTag(cid) {
+    var q = plannedQty(cid);
+    if (!q) return "";
+    var p = q.p, bits = [];
+    if (p.plan_half + p.plan_one) bits.push((p.paused ? "Paused · plan " : "Plan ") + qtyShort(p.plan_half, p.plan_one));
+    else if (p.paused) bits.push("Paused");
+    if (p.extra_half + p.extra_one) bits.push("+ order " + qtyShort(p.extra_half, p.extra_one));
+    return '<span class="plan-tag' + (p.paused && !(p.extra_half + p.extra_one) ? " plan-tag--off" : "") + '">' + esc(bits.join(" · ")) + "</span>";
+  }
+  $("#fillPlanned").addEventListener("click", function () {
+    var n = 0;
+    state.customers.forEach(function (c) {
+      var q = plannedQty(c.id);
+      if (!q || state.dayEntries[c.id] || state.edits[c.id]) return;
+      if (!q.half && !q.one) return;
+      state.edits[c.id] = { half: Math.min(q.half, CONFIG.MAX_QTY), one: Math.min(q.one, CONFIG.MAX_QTY) };
+      n++;
+    });
+    renderDaily();
+    toast(n ? "Filled planned milk for " + n + " customer" + (n > 1 ? "s" : "") + ". Check, then Save." : "Nothing to fill: everyone with a plan already has an entry for this date.");
+  });
+
+  /* ---------- App Orders screen ---------- */
+  function loadAppView() {
+    $("#appSetup").hidden = state.appReady;
+    $("#appSetup").textContent = state.appReady ? "" : APP_SETUP;
+    $("#appBody").hidden = !state.appReady;
+    if (!state.appReady) return Promise.resolve();
+    var from = addDays(todayISO(), -30);
+    renderPendingCustomers();
+    return Promise.all([store.app.orders(from), store.app.activity()]).then(function (r) {
+      state.appOrders = r[0];
+      renderOrders();
+      renderFeed(r[1]);
+      updateAppBadge();
+    }).catch(function (e) { if (appMissing(e)) loadAppView(); else reportError(e); });
+  }
+  function renderPendingCustomers() {
+    var list = state.allCustomers.filter(function (c) { return c.approved === false; });
+    $("#appNew").hidden = !list.length;
+    $("#appNewBody").innerHTML = list.map(function (c) {
+      return '<tr><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(c.phone) + "</span></td><td>" + esc([c.location, c.address].filter(Boolean).join(", ")) +
+        "</td><td>" + esc(BRANCHES[branchOf(c)]) + "</td><td>" + (c.joined_app_at ? niceDate(c.joined_app_at.slice(0, 10)) : "") +
+        '</td><td class="r"><div class="actions"><button class="link-btn" data-approve="' + esc(c.id) + '">Approve</button><button class="link-btn link-btn--red" data-reject="' + esc(c.id) + '">Delete</button></div></td></tr>';
+    }).join("");
+  }
+  var anyCust = function (id) { return state.allCustomers.filter(function (c) { return c.id === id; })[0]; };
+  function renderOrders() {
+    var t = todayISO(), f = state.orderFilter;
+    var list = (state.appOrders || []).filter(function (o) { return anyCust(o.customer_id); }).filter(function (o) {
+      if (f === "waiting") return o.status === "placed";
+      if (f === "upcoming") return o.deliver_on >= t && (o.status === "placed" || o.status === "accepted");
+      return true;
+    });
+    if (f !== "recent") list.sort(function (a, b) { return a.deliver_on < b.deliver_on ? -1 : a.deliver_on > b.deliver_on ? 1 : a.id - b.id; });
+    else list.sort(function (a, b) { return b.id - a.id; });
+    $$("[data-ofilter]").forEach(function (b) { b.classList.toggle("is-on", b.dataset.ofilter === f); });
+    $("#appOrdersBody").innerHTML = list.map(function (o) {
+      var c = anyCust(o.customer_id), st = ORDER_STATUS[o.status] || [o.status, ""], open = o.status === "placed" || o.status === "accepted";
+      var btns = (o.status === "placed" ? '<button class="link-btn" data-oaccept="' + o.id + '">Accept</button><button class="link-btn link-btn--red" data-oreject="' + o.id + '">Reject</button>' : "") +
+        (open ? '<button class="link-btn" data-odeliver="' + o.id + '">Mark delivered</button>' : "") +
+        (o.status === "accepted" ? '<button class="link-btn link-btn--red" data-ocancel="' + o.id + '">Cancel</button>' : "");
+      return "<tr><td><b>" + niceDate(o.deliver_on, true) + "</b>" + (o.deliver_on === addDays(t, 1) ? '<span class="cust-sub">Tomorrow</span>' : o.deliver_on === t ? '<span class="cust-sub">Today</span>' : "") +
+        '</td><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(customerLabel(c).split(" — ")[1]) + (c.location ? " · " + esc(c.location) : "") + " · " + esc(BRANCHES[branchOf(c)]) + "</span></td>" +
+        '<td class="nowrap">' + esc(qtyShort(o.half_qty, o.one_qty)) + '<span class="cust-sub">' + litres(litresOf(o.half_qty, o.one_qty)) + "</span></td><td>" + esc(o.note || "") + (o.reason ? '<span class="cust-sub">Reason: ' + esc(o.reason) + "</span>" : "") +
+        '</td><td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="r"><div class="actions">' + btns + "</div></td></tr>";
+    }).join("") || '<tr><td colspan="6" class="empty">' + (f === "waiting" ? "No orders waiting. New orders from the app appear here." : "No orders.") + "</td></tr>";
+  }
+  var FEED_ICON = { order: "🛒", cancel: "✖️", plan: "🥛", pause: "⏸️", resume: "▶️", signup: "🆕", joined: "📱", profile: "✏️", deleted: "🗑️" };
+  function renderFeed(list) {
+    $("#appFeed").innerHTML = list.map(function (a) {
+      return '<li class="' + (a.seen ? "" : "is-new") + '"><span>' + (FEED_ICON[a.kind] || "•") + "</span><div>" + esc(a.detail || a.kind) + "<small>" +
+        esc(new Date(a.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })) + "</small></div></li>";
+    }).join("") || '<li class="feed-empty">Nothing yet. Orders, daily milk changes and pauses from the app show here.</li>';
+    $("#appSeen").hidden = !list.some(function (a) { return !a.seen; });
+  }
+  function updateAppBadge() {
+    if (!state.appReady) { $("#appBadge").hidden = true; return; }
+    store.app.waitingCount().then(function (n) {
+      n += state.allCustomers.filter(function (c) { return c.approved === false; }).length;
+      $("#appBadge").textContent = n;
+      $("#appBadge").hidden = !n;
+    }).catch(function (e) { appMissing(e); });
+  }
+  $("#view-app").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var id = b.dataset, job = null, msg = "";
+    if (id.ofilter) { state.orderFilter = id.ofilter; renderOrders(); return; }
+    if (b.id === "appSeen") { store.app.seenAll().then(loadAppView).catch(reportError); return; }
+    var order = function (k) { return (state.appOrders || []).filter(function (o) { return String(o.id) === String(k); })[0]; };
+    if (id.oaccept) { job = store.app.setOrder(id.oaccept, { status: "accepted" }); msg = "Order accepted. The customer is told."; }
+    if (id.oreject) {
+      var reason = prompt("Reason for not accepting (the customer sees this):", "Not available on this date");
+      if (reason === null) return;
+      job = store.app.setOrder(id.oreject, { status: "rejected", reason: reason.trim().slice(0, 200) || null }); msg = "Order rejected";
+    }
+    if (id.ocancel) {
+      if (!confirm("Cancel this confirmed order? The customer is told.")) return;
+      job = store.app.setOrder(id.ocancel, { status: "cancelled" }); msg = "Order cancelled";
+    }
+    if (id.odeliver) {
+      var o = order(id.odeliver), c = o && anyCust(o.customer_id);
+      if (!o || !confirm("Mark delivered: " + qtyShort(o.half_qty, o.one_qty) + " to " + c.name + " on " + niceDate(o.deliver_on) + "?\nThis adds it to their milk entry for that day.")) return;
+      job = store.app.deliverOrder(o.id); msg = "Delivered and added to " + c.name + "'s milk entry";
+    }
+    if (id.approve) {
+      var ac = anyCust(id.approve);
+      job = store.app.approve(id.approve).then(refreshCustomers); msg = (ac ? ac.name : "Customer") + " approved. They can now order.";
+    }
+    if (id.reject) {
+      var rc = state.allCustomers.filter(function (x) { return x.id === id.reject; })[0];
+      if (!rc || !confirm("Delete " + rc.name + "'s sign-up? Use this if you cannot deliver to them. They can sign up again.")) return;
+      job = store.deleteCustomer(rc.id).then(refreshCustomers); msg = "Sign-up deleted";
+    }
+    if (!job) return;
+    b.disabled = true;
+    job.then(function () { toast(msg); return loadAppView(); }).then(function () { if (currentView === "daily" || id.odeliver) loadDay(); })
+      .catch(reportError).then(function () { b.disabled = false; });
+  });
+
+  // something happened in the app: tell the admin straight away
+  function startAppLive() {
+    if (!state.appReady || !store.app.live) return;
+    store.app.live(function (row) {
+      if (row && row.detail) toast("📱 " + row.detail);
+      if (row && (row.kind === "signup" || row.kind === "joined" || row.kind === "profile")) refreshCustomers();
+      updateAppBadge();
+      if (currentView === "app") loadAppView();
+      if (currentView === "daily" && row && /^(order|cancel|plan|pause|resume)$/.test(row.kind)) loadPlanned(state.date).then(renderDaily);
+    });
+  }
+
+  /* ---------- daily milk plan in the customer form ---------- */
+  function renderCustomerPlan(cid) {
+    var box = $("#cPlanBox");
+    box.hidden = !cid || !state.appReady;
+    if (box.hidden) return;
+    $("#cPlanNow").textContent = "Loading…";
+    cForm.elements.planFrom.value = addDays(todayISO(), 1);
+    store.app.getPlans(cid).then(function (list) {
+      var t = todayISO(), cur = null, later = [];
+      list.forEach(function (p) { if (p.effective_from <= t) cur = p; else later.push(p); });
+      var base = later.length ? later[later.length - 1] : cur;
+      cForm.elements.planHalf.value = base ? base.half_qty : 0;
+      cForm.elements.planOne.value = base ? base.one_qty : 0;
+      $("#cPlanNow").textContent = (cur && cur.half_qty + cur.one_qty ? "Now: " + qtyShort(cur.half_qty, cur.one_qty) + " every day" : "No daily milk plan") +
+        later.map(function (p) { return " · from " + niceDate(p.effective_from) + ": " + (p.half_qty + p.one_qty ? qtyShort(p.half_qty, p.one_qty) : "stopped"); }).join("");
+    }).catch(function (e) { if (appMissing(e)) box.hidden = true; else $("#cPlanNow").textContent = "Could not load the plan."; });
+  }
+  $("#cPlanSave").addEventListener("click", function () {
+    var cid = cForm.elements.id.value, f = cForm.elements;
+    var h = Math.max(0, Math.min(20, parseInt(f.planHalf.value, 10) || 0)), o = Math.max(0, Math.min(20, parseInt(f.planOne.value, 10) || 0)), from = f.planFrom.value;
+    if (!cid || !from) { toast("Choose the date the daily milk starts.", true); return; }
+    var c = byId(cid), btn = this;
+    btn.disabled = true;
+    store.app.setPlan({ customer_id: cid, effective_from: from, half_qty: h, one_qty: o, changed_by: "admin" }).then(function () {
+      toast(c.name + ": " + (h + o ? qtyShort(h, o) + " every day" : "daily milk stopped") + " from " + niceDate(from));
+      renderCustomerPlan(cid);
+      if (state.date >= from) loadPlanned(state.date).then(renderDaily);
+    }).catch(reportError).then(function () { btn.disabled = false; });
+  });
+
+  /* ==========================================================
      SAVE AS PDF – one window for every screen
      ========================================================== */
   var FAR = "2999-12-31";
@@ -2668,6 +2885,8 @@
         renderCustomers();
         renderPrices();
         loadDay();
+        updateAppBadge();
+        startAppLive();
         return refreshBalances().then(function () { renderCustomers(); loadView(currentView); });
       })
       .catch(reportError);

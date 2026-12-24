@@ -1,0 +1,618 @@
+-- ==========================================================
+-- Kanveraw Farms – Customer app (run after the other 2026-12 files)
+-- Supabase Dashboard → SQL Editor → New query → paste this whole file → Run.
+-- Safe to run again.
+--
+-- How it fits together
+-- * A customer logs in to the app with their phone number + SMS code.
+--   Their login is linked to their customer record (customers.user_id).
+-- * deliveries stays the ONE record of milk given. The admin fills it as
+--   today; the app only reads it. So admin and app always show the same.
+-- * The app adds: a daily plan (daily_plans), pauses, one-time orders and
+--   notifications. Customers change these only through the app_* functions
+--   below, which check the cut-off time and that the record is theirs.
+-- ==========================================================
+
+-- 1) Link customers to app logins
+alter table public.customers add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.customers add column if not exists approved boolean not null default true; -- false = signed up in the app, waiting for the admin
+alter table public.customers add column if not exists joined_app_at timestamptz;
+create index if not exists customers_user_idx on public.customers (user_id);
+
+-- 2) App settings (one row)
+create table if not exists public.app_settings (
+  id           int primary key default 1 check (id = 1),
+  cutoff_hour  int  not null default 21 check (cutoff_hour between 1 and 24), -- changes for tomorrow are accepted until this hour (India time)
+  upi_id       text,                                                          -- shown in the app for paying bills, optional
+  support_phone text not null default '9010304242'
+);
+insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+
+-- 3) Daily plan: the packets a customer takes every day, from a date on.
+--    No row = no daily milk. 0 + 0 = plan stopped from that date.
+create table if not exists public.daily_plans (
+  customer_id     uuid not null references public.customers(id) on delete cascade,
+  effective_from  date not null,
+  half_qty        int  not null default 0 check (half_qty between 0 and 20),
+  one_qty         int  not null default 0 check (one_qty between 0 and 20),
+  changed_by      text not null default 'app' check (changed_by in ('app', 'admin')),
+  created_at      timestamptz not null default now(),
+  primary key (customer_id, effective_from)
+);
+
+-- 4) Pauses: no daily milk on these dates (one-time orders still come)
+create table if not exists public.pauses (
+  id           bigint generated always as identity primary key,
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  from_date    date not null,
+  to_date      date not null,
+  changed_by   text not null default 'app' check (changed_by in ('app', 'admin')),
+  created_at   timestamptz not null default now(),
+  check (to_date >= from_date)
+);
+create index if not exists pauses_customer_idx on public.pauses (customer_id, to_date);
+
+-- 5) One-time orders: extra milk for one date
+create table if not exists public.orders (
+  id           bigint generated always as identity primary key,
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  deliver_on   date not null,
+  half_qty     int  not null default 0 check (half_qty between 0 and 20),
+  one_qty      int  not null default 0 check (one_qty between 0 and 20),
+  note         text check (length(note) <= 200),
+  status       text not null default 'placed' check (status in ('placed', 'accepted', 'delivered', 'cancelled', 'rejected')),
+  reason       text check (length(reason) <= 200),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  check (half_qty + one_qty > 0)
+);
+create index if not exists orders_date_idx on public.orders (deliver_on);
+create index if not exists orders_customer_idx on public.orders (customer_id);
+
+-- 6) Messages to the customer, shown in the app
+create table if not exists public.notifications (
+  id           bigint generated always as identity primary key,
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  kind         text not null default 'info',
+  title        text not null,
+  body         text,
+  created_at   timestamptz not null default now(),
+  read_at      timestamptz
+);
+create index if not exists notifications_customer_idx on public.notifications (customer_id, created_at desc);
+
+-- 7) What customers did in the app, shown to the admin
+create table if not exists public.app_activity (
+  id           bigint generated always as identity primary key,
+  customer_id  uuid references public.customers(id) on delete cascade,
+  kind         text not null,
+  detail       text,
+  created_at   timestamptz not null default now(),
+  seen         boolean not null default false
+);
+create index if not exists app_activity_created_idx on public.app_activity (created_at desc);
+
+-- ==========================================================
+-- Helpers
+-- ==========================================================
+create or replace function public.ist_today() returns date
+language sql stable set search_path = '' as $$
+  select (now() at time zone 'Asia/Kolkata')::date;
+$$;
+
+-- first date a customer may still change: tomorrow before the cut-off hour, else the day after
+create or replace function public.app_first_day() returns date
+language sql stable set search_path = '' as $$
+  select (now() at time zone 'Asia/Kolkata')::date
+       + case when extract(hour from now() at time zone 'Asia/Kolkata') < coalesce((select cutoff_hour from public.app_settings where id = 1), 21)
+              then 1 else 2 end;
+$$;
+
+create or replace function public.qty_text(h int, o int) returns text
+language sql immutable set search_path = '' as $$
+  select concat_ws(' + ',
+           case when h > 0 then h || ' × ½ L' end,
+           case when o > 0 then o || ' × 1 L' end)
+         || ' (' || rtrim(rtrim(to_char(h * 0.5 + o, 'FM990.0'), '0'), '.') || ' L)';
+$$;
+
+create or replace function public.day_text(d date) returns text
+language sql immutable set search_path = '' as $$
+  select to_char(d, 'FMDD Mon');
+$$;
+
+-- customer records of the signed-in app user
+create or replace function public.my_customer_ids() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select id from public.customers where user_id = (select auth.uid());
+$$;
+
+create or replace function public.app_check(cid uuid) returns public.customers
+language plpgsql stable security definer set search_path = '' as $$
+declare c public.customers;
+begin
+  select * into c from public.customers where id = cid and user_id = (select auth.uid());
+  if not found then raise exception 'Not your account' using errcode = '42501'; end if;
+  return c;
+end $$;
+
+-- price per litre for a customer on a date (same rule as customer_balances)
+create or replace function public.rate_on(cid uuid, d date) returns numeric
+language sql stable security definer set search_path = '' as $$
+  with pl as (
+    select coalesce((select r.plan_id from public.customer_rates r
+                      where r.customer_id = cid and r.effective_from <= d
+                      order by r.effective_from desc limit 1), 1) as plan_id
+  )
+  select coalesce(
+    (select p.price_per_litre from public.milk_prices p, pl where p.plan_id = pl.plan_id and p.effective_from <= d order by p.effective_from desc limit 1),
+    (select p.price_per_litre from public.milk_prices p, pl where p.plan_id = pl.plan_id order by p.effective_from asc limit 1),
+    (select p.price_per_litre from public.milk_prices p where p.plan_id = 1 and p.effective_from <= d order by p.effective_from desc limit 1),
+    0);
+$$;
+
+-- what should be delivered to a customer on a date
+create or replace function public.planned_on(cid uuid, d date,
+  out plan_half int, out plan_one int, out paused boolean, out extra_half int, out extra_one int)
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p.half_qty, 0), coalesce(p.one_qty, 0),
+         exists (select 1 from public.pauses x where x.customer_id = cid and d between x.from_date and x.to_date),
+         coalesce((select sum(o.half_qty) from public.orders o where o.customer_id = cid and o.deliver_on = d and o.status in ('placed', 'accepted', 'delivered')), 0)::int,
+         coalesce((select sum(o.one_qty)  from public.orders o where o.customer_id = cid and o.deliver_on = d and o.status in ('placed', 'accepted', 'delivered')), 0)::int
+  from (select 1) one
+  left join lateral (select half_qty, one_qty from public.daily_plans
+                      where customer_id = cid and effective_from <= d
+                      order by effective_from desc limit 1) p on true;
+$$;
+
+create or replace function public.log_activity(cid uuid, k text, txt text) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.app_activity (customer_id, kind, detail) values (cid, k, txt);
+$$;
+
+create or replace function public.notify_customer(cid uuid, k text, t text, b text) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.notifications (customer_id, kind, title, body)
+  select id, k, t, b from public.customers where id = cid and user_id is not null;
+$$;
+
+-- ==========================================================
+-- Functions the customer app calls
+-- ==========================================================
+-- After the SMS login: link the customer record(s) with this phone number
+create or replace function public.app_link_account() returns setof public.customers
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := (select auth.uid());
+  ph  text;
+  r   public.customers;
+begin
+  if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
+  select right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) into ph from auth.users where id = uid;
+  if ph is null or length(ph) <> 10 or ph ~ '^0*$' then raise exception 'This login has no phone number'; end if;
+  for r in
+    update public.customers
+       set user_id = uid, joined_app_at = coalesce(joined_app_at, now())
+     where user_id is null and right(regexp_replace(phone, '\D', '', 'g'), 10) = ph
+    returning *
+  loop
+    perform public.log_activity(r.id, 'joined', r.name || ' started using the app');
+  end loop;
+  return query select * from public.customers where user_id = uid order by created_at;
+end $$;
+
+-- New customer from the app (no record with this phone yet)
+create or replace function public.app_create_profile(p_name text, p_branch text, p_location text, p_address text) returns public.customers
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := (select auth.uid());
+  ph  text;
+  c   public.customers;
+begin
+  if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
+  if exists (select 1 from public.customers where user_id = uid) then raise exception 'Your profile already exists'; end if;
+  p_name := trim(p_name); p_location := nullif(trim(p_location), ''); p_address := nullif(trim(p_address), '');
+  if length(p_name) < 2 or length(p_name) > 60 then raise exception 'Enter your name'; end if;
+  if p_branch not in ('padmashali', 'asrao') then raise exception 'Choose your nearest outlet'; end if;
+  if p_address is null or length(p_address) > 300 or length(coalesce(p_location, '')) > 80 then raise exception 'Enter your delivery address'; end if;
+  select right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 10) into ph from auth.users where id = uid;
+  if ph is null or length(ph) <> 10 then raise exception 'This login has no phone number'; end if;
+  insert into public.customers (name, phone, location, address, branch, user_id, approved, joined_app_at)
+  values (p_name, ph, p_location, p_address, p_branch, uid, false, now())
+  returning * into c;
+  perform public.log_activity(c.id, 'signup', c.name || ' signed up in the app (' || coalesce(p_location, p_address) || ')');
+  return c;
+end $$;
+
+create or replace function public.app_update_profile(cid uuid, p_name text, p_location text, p_address text) returns public.customers
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid);
+begin
+  p_name := trim(p_name);
+  if length(p_name) < 2 or length(p_name) > 60 then raise exception 'Enter your name'; end if;
+  if length(coalesce(p_address, '')) > 300 or length(coalesce(p_location, '')) > 80 then raise exception 'The address is too long'; end if;
+  update public.customers set name = p_name, location = nullif(trim(p_location), ''), address = nullif(trim(p_address), '')
+   where id = cid returning * into c;
+  perform public.log_activity(cid, 'profile', c.name || ' updated their profile');
+  return c;
+end $$;
+
+-- Set the daily plan from a date (replaces any later planned change)
+create or replace function public.app_set_plan(cid uuid, p_half int, p_one int, p_from date) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid);
+begin
+  if not c.approved then raise exception 'Your account is waiting for approval from Kanveraw Farms'; end if;
+  if p_from < public.app_first_day() then raise exception 'The earliest date you can change is %', to_char(public.app_first_day(), 'FMDD Mon YYYY'); end if;
+  if p_from > public.ist_today() + 60 then raise exception 'Choose a date within the next 2 months'; end if;
+  if p_half not between 0 and 20 or p_one not between 0 and 20 then raise exception 'Choose up to 20 packets'; end if;
+  delete from public.daily_plans where customer_id = cid and effective_from > p_from;
+  insert into public.daily_plans (customer_id, effective_from, half_qty, one_qty, changed_by)
+  values (cid, p_from, p_half, p_one, 'app')
+  on conflict (customer_id, effective_from) do update set half_qty = excluded.half_qty, one_qty = excluded.one_qty, changed_by = 'app', created_at = now();
+  perform public.log_activity(cid, 'plan', c.name || ': daily milk ' ||
+    case when p_half + p_one = 0 then 'stopped' else public.qty_text(p_half, p_one) end || ' from ' || public.day_text(p_from));
+end $$;
+
+create or replace function public.app_add_pause(cid uuid, p_from date, p_to date) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid);
+begin
+  if p_from < public.app_first_day() then raise exception 'The earliest date you can pause is %', to_char(public.app_first_day(), 'FMDD Mon YYYY'); end if;
+  if p_to < p_from then raise exception 'The last day must be on or after the first day'; end if;
+  if p_to > p_from + 90 then raise exception 'Pause for at most 3 months at a time'; end if;
+  insert into public.pauses (customer_id, from_date, to_date, changed_by) values (cid, p_from, p_to, 'app');
+  perform public.log_activity(cid, 'pause', c.name || ' paused milk ' || public.day_text(p_from) ||
+    case when p_to > p_from then ' – ' || public.day_text(p_to) else '' end);
+end $$;
+
+-- End a pause early (only days not yet past the cut-off change)
+create or replace function public.app_end_pause(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare p public.pauses; c public.customers; f date := public.app_first_day();
+begin
+  select * into p from public.pauses where id = p_id;
+  if not found then raise exception 'Pause not found'; end if;
+  c := public.app_check(p.customer_id);
+  if p.to_date < f then raise exception 'This pause can no longer be changed'; end if;
+  if p.from_date >= f then delete from public.pauses where id = p_id;
+  else update public.pauses set to_date = f - 1 where id = p_id; end if;
+  perform public.log_activity(c.id, 'resume', c.name || ' resumed milk from ' || public.day_text(greatest(p.from_date, f)));
+end $$;
+
+create or replace function public.app_place_order(cid uuid, p_date date, p_half int, p_one int, p_note text) returns public.orders
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid); o public.orders;
+begin
+  if not c.approved then raise exception 'Your account is waiting for approval from Kanveraw Farms'; end if;
+  if p_date < public.app_first_day() then raise exception 'The earliest delivery date is %', to_char(public.app_first_day(), 'FMDD Mon YYYY'); end if;
+  if p_date > public.ist_today() + 60 then raise exception 'Choose a date within the next 2 months'; end if;
+  if p_half not between 0 and 20 or p_one not between 0 and 20 or p_half + p_one = 0 then raise exception 'Choose how many packets'; end if;
+  if (select count(*) from public.orders where customer_id = cid and status = 'placed') >= 10 then raise exception 'You have many orders waiting. Please wait for them to be confirmed'; end if;
+  insert into public.orders (customer_id, deliver_on, half_qty, one_qty, note)
+  values (cid, p_date, p_half, p_one, nullif(left(trim(p_note), 200), '')) returning * into o;
+  perform public.log_activity(cid, 'order', c.name || ' ordered ' || public.qty_text(p_half, p_one) || ' for ' || public.day_text(p_date));
+  return o;
+end $$;
+
+create or replace function public.app_cancel_order(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare o public.orders; c public.customers;
+begin
+  select * into o from public.orders where id = p_id;
+  if not found then raise exception 'Order not found'; end if;
+  c := public.app_check(o.customer_id);
+  if o.status not in ('placed', 'accepted') then raise exception 'This order can no longer be cancelled'; end if;
+  if o.deliver_on < public.app_first_day() then raise exception 'It is too late to cancel this order. Please call us'; end if;
+  update public.orders set status = 'cancelled', updated_at = now() where id = p_id;
+  perform public.log_activity(c.id, 'cancel', c.name || ' cancelled the order for ' || public.day_text(o.deliver_on));
+end $$;
+
+-- Home screen: balance, rate and the next deliveries
+create or replace function public.app_summary(cid uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  c public.customers := public.app_check(cid);
+  t date := public.ist_today();
+  credit numeric; paid numeric; plan_name text; s public.app_settings;
+begin
+  select coalesce(sum((d.half_qty * 0.5 + d.one_qty) * public.rate_on(cid, d.delivery_date)), 0) into credit from public.deliveries d where d.customer_id = cid;
+  select coalesce(sum(amount), 0) into paid from public.payments where customer_id = cid;
+  select rp.name into plan_name from public.rate_plans rp
+   where rp.id = coalesce((select r.plan_id from public.customer_rates r where r.customer_id = cid and r.effective_from <= t order by r.effective_from desc limit 1), 1);
+  select * into s from public.app_settings where id = 1;
+  return jsonb_build_object(
+    'customer', to_jsonb(c) - 'user_id',
+    'today', t,
+    'first_day', public.app_first_day(),
+    'cutoff_hour', s.cutoff_hour,
+    'upi_id', s.upi_id,
+    'support_phone', s.support_phone,
+    'credit', round(credit, 2), 'paid', round(paid, 2), 'due', round(credit - paid, 2),
+    'rate', public.rate_on(cid, t), 'rate_group', coalesce(plan_name, 'Standard'),
+    'unread', (select count(*) from public.notifications where customer_id = cid and read_at is null)
+  );
+end $$;
+
+-- Calendar: plan, pauses, orders and what was actually delivered, day by day
+create or replace function public.app_days(cid uuid, p_from date, p_to date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid);
+begin
+  if p_to < p_from or p_to > p_from + 120 then raise exception 'Choose up to 4 months'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'date', gd.d,
+      'plan_half', p.plan_half, 'plan_one', p.plan_one, 'paused', p.paused,
+      'extra_half', p.extra_half, 'extra_one', p.extra_one,
+      'got', d.customer_id is not null, 'half', coalesce(d.half_qty, 0), 'one', coalesce(d.one_qty, 0),
+      'rate', public.rate_on(cid, gd.d)) order by gd.d)
+    from generate_series(p_from, p_to, interval '1 day') as g(ts)
+    cross join lateral (select g.ts::date as d) gd
+    cross join lateral public.planned_on(cid, gd.d) p
+    left join public.deliveries d on d.customer_id = cid and d.delivery_date = gd.d
+  ), '[]'::jsonb);
+end $$;
+
+-- Bill for a period: milk per day, payments, balance before and after
+create or replace function public.app_statement(cid uuid, p_from date, p_to date) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid); before numeric;
+begin
+  if p_to < p_from or p_to > p_from + 400 then raise exception 'Choose up to one year'; end if;
+  select coalesce((select sum((d.half_qty * 0.5 + d.one_qty) * public.rate_on(cid, d.delivery_date)) from public.deliveries d where d.customer_id = cid and d.delivery_date < p_from), 0)
+       - coalesce((select sum(amount) from public.payments where customer_id = cid and pay_date < p_from), 0)
+    into before;
+  return jsonb_build_object(
+    'before', round(before, 2),
+    'days', coalesce((select jsonb_agg(jsonb_build_object('date', d.delivery_date, 'half', d.half_qty, 'one', d.one_qty, 'rate', public.rate_on(cid, d.delivery_date)) order by d.delivery_date)
+                        from public.deliveries d where d.customer_id = cid and d.delivery_date between p_from and p_to), '[]'::jsonb),
+    'payments', coalesce((select jsonb_agg(jsonb_build_object('date', pay_date, 'mode', mode, 'amount', amount) order by pay_date, id)
+                            from public.payments where customer_id = cid and pay_date between p_from and p_to), '[]'::jsonb)
+  );
+end $$;
+
+create or replace function public.app_mark_read(cid uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid);
+begin
+  update public.notifications set read_at = now() where customer_id = cid and read_at is null;
+end $$;
+
+-- Play Store rule: customers can delete their app account in the app.
+-- Milk and payment records stay with Kanveraw Farms for billing; the login, its link and messages are removed.
+create or replace function public.app_delete_account() returns void
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := (select auth.uid()); r record;
+begin
+  if uid is null then raise exception 'Please log in again' using errcode = '42501'; end if;
+  for r in select id, name from public.customers where user_id = uid loop
+    delete from public.notifications where customer_id = r.id;
+    update public.orders set status = 'cancelled', updated_at = now() where customer_id = r.id and status in ('placed', 'accepted') and deliver_on >= public.app_first_day();
+    perform public.log_activity(r.id, 'deleted', r.name || ' deleted their app account');
+  end loop;
+  update public.customers set user_id = null where user_id = uid;
+  begin
+    delete from auth.users where id = uid;
+  exception when insufficient_privilege then
+    -- the account is already unlinked; the admin removes the login under Authentication → Users
+    perform public.log_activity(null, 'deleted', 'Remove app login ' || uid || ' under Authentication → Users');
+  end;
+end $$;
+
+-- ==========================================================
+-- Functions the admin panel calls
+-- ==========================================================
+-- Planned milk for every customer on a date (shown on Credit Milk Entry)
+create or replace function public.admin_planned(p_date date)
+returns table (customer_id uuid, plan_half int, plan_one int, paused boolean, extra_half int, extra_one int)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  return query
+    select c.id, p.plan_half, p.plan_one, p.paused, p.extra_half, p.extra_one
+    from public.customers c cross join lateral public.planned_on(c.id, p_date) p
+    where p.plan_half + p.plan_one + p.extra_half + p.extra_one > 0 or p.paused;
+end $$;
+
+-- Mark a one-time order delivered: adds its packets to that day's milk entry
+create or replace function public.admin_deliver_order(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare o public.orders;
+begin
+  if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  select * into o from public.orders where id = p_id for update;
+  if not found then raise exception 'Order not found'; end if;
+  if o.status not in ('placed', 'accepted') then raise exception 'This order is already %', o.status; end if;
+  insert into public.deliveries (customer_id, delivery_date, half_qty, one_qty)
+  values (o.customer_id, o.deliver_on, o.half_qty, o.one_qty)
+  on conflict (customer_id, delivery_date) do update
+    set half_qty = least(public.deliveries.half_qty + excluded.half_qty, 99),
+        one_qty  = least(public.deliveries.one_qty + excluded.one_qty, 99),
+        updated_at = now();
+  update public.orders set status = 'delivered', updated_at = now() where id = p_id;
+end $$;
+
+-- ==========================================================
+-- Automatic messages and order updates
+-- ==========================================================
+-- Milk entered by the admin: tell the customer, and close that day's orders
+create or replace function public.on_delivery_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare t date := public.ist_today();
+begin
+  if tg_op = 'DELETE' then
+    if old.delivery_date <= t then
+      perform public.notify_customer(old.customer_id, 'delivery', 'Milk entry removed', 'The milk entry for ' || public.day_text(old.delivery_date) || ' was removed.');
+    end if;
+    return old;
+  end if;
+  if new.half_qty + new.one_qty > 0 then
+    update public.orders set status = 'delivered', updated_at = now()
+     where customer_id = new.customer_id and deliver_on = new.delivery_date and status in ('placed', 'accepted');
+  end if;
+  if new.delivery_date <= t and (tg_op = 'INSERT' or new.half_qty <> old.half_qty or new.one_qty <> old.one_qty) then
+    perform public.notify_customer(new.customer_id, 'delivery',
+      case when tg_op = 'INSERT' then 'Milk delivered' else 'Milk entry updated' end,
+      public.day_text(new.delivery_date) || ': ' || public.qty_text(new.half_qty, new.one_qty));
+  end if;
+  return new;
+end $$;
+drop trigger if exists deliveries_app on public.deliveries;
+create trigger deliveries_app after insert or update or delete on public.deliveries
+  for each row execute function public.on_delivery_change();
+
+create or replace function public.on_payment_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    perform public.notify_customer(new.customer_id, 'payment', 'Payment received',
+      '₹' || trim(to_char(new.amount, 'FM99,99,99,990.##')) || ' by ' || case when new.mode = 'upi' then 'UPI' else 'cash' end || ' on ' || public.day_text(new.pay_date) || '. Thank you!');
+    return new;
+  end if;
+  perform public.notify_customer(old.customer_id, 'payment', 'Payment entry removed',
+    'The payment of ₹' || trim(to_char(old.amount, 'FM99,99,99,990.##')) || ' on ' || public.day_text(old.pay_date) || ' was removed.');
+  return old;
+end $$;
+drop trigger if exists payments_app on public.payments;
+create trigger payments_app after insert or delete on public.payments
+  for each row execute function public.on_payment_change();
+
+create or replace function public.on_order_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status = old.status then return new; end if;
+  if new.status = 'accepted' then
+    perform public.notify_customer(new.customer_id, 'order', 'Order confirmed', public.qty_text(new.half_qty, new.one_qty) || ' on ' || public.day_text(new.deliver_on) || '.');
+  elsif new.status = 'rejected' then
+    perform public.notify_customer(new.customer_id, 'order', 'Order not accepted',
+      'Your order for ' || public.day_text(new.deliver_on) || ' could not be accepted' || coalesce(': ' || new.reason, '.'));
+  elsif new.status = 'cancelled' and public.is_admin() then
+    perform public.notify_customer(new.customer_id, 'order', 'Order cancelled', 'Your order for ' || public.day_text(new.deliver_on) || ' was cancelled by Kanveraw Farms.');
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_app on public.orders;
+create trigger orders_app after update on public.orders
+  for each row execute function public.on_order_change();
+
+create or replace function public.on_customer_approved() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.approved and not old.approved then
+    perform public.notify_customer(new.id, 'account', 'Welcome to Kanveraw Farms!', 'Your account is approved. You can now set your daily milk and place orders.');
+  end if;
+  return new;
+end $$;
+drop trigger if exists customers_approved on public.customers;
+create trigger customers_approved after update of approved on public.customers
+  for each row execute function public.on_customer_approved();
+
+-- daily plan or pause changed by the admin: tell the customer
+create or replace function public.on_plan_by_admin() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  if not public.is_admin() then return coalesce(new, old); end if;
+  r := coalesce(new, old);
+  if tg_table_name = 'daily_plans' then
+    perform public.notify_customer(r.customer_id, 'plan', 'Daily milk updated',
+      case when tg_op = 'DELETE' then 'A planned change from ' || public.day_text(old.effective_from) || ' was removed by Kanveraw Farms.'
+           when new.half_qty + new.one_qty = 0 then 'Daily milk stopped from ' || public.day_text(new.effective_from) || '.'
+           else public.qty_text(new.half_qty, new.one_qty) || ' every day from ' || public.day_text(new.effective_from) || '.' end);
+  else
+    perform public.notify_customer(r.customer_id, 'pause', case when tg_op = 'DELETE' then 'Pause removed' else 'Milk paused' end,
+      public.day_text(r.from_date) || case when r.to_date > r.from_date then ' – ' || public.day_text(r.to_date) else '' end || ', by Kanveraw Farms.');
+  end if;
+  return coalesce(new, old);
+end $$;
+drop trigger if exists daily_plans_admin on public.daily_plans;
+create trigger daily_plans_admin after insert or update or delete on public.daily_plans
+  for each row execute function public.on_plan_by_admin();
+drop trigger if exists pauses_admin on public.pauses;
+create trigger pauses_admin after insert or delete on public.pauses
+  for each row execute function public.on_plan_by_admin();
+
+-- ==========================================================
+-- Access
+-- ==========================================================
+revoke all on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity from anon;
+grant select, insert, update, delete on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
+alter table public.app_settings  enable row level security;
+alter table public.daily_plans   enable row level security;
+alter table public.pauses        enable row level security;
+alter table public.orders        enable row level security;
+alter table public.notifications enable row level security;
+alter table public.app_activity  enable row level security;
+
+-- admins: everything
+do $$
+declare t text;
+begin
+  foreach t in array array['app_settings', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity'] loop
+    execute format('drop policy if exists "admins manage %1$s" on public.%1$I', t);
+    execute format('create policy "admins manage %1$s" on public.%1$I for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()))', t);
+  end loop;
+end $$;
+
+-- customers in the app: read their own rows only (all changes go through the app_* functions)
+drop policy if exists "customers read own record" on public.customers;
+create policy "customers read own record" on public.customers for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "customers read own settings" on public.app_settings;
+create policy "customers read own settings" on public.app_settings for select to authenticated using (true);
+do $$
+declare t text;
+begin
+  foreach t in array array['deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications'] loop
+    execute format('drop policy if exists "customers read own %1$s" on public.%1$I', t);
+    execute format('create policy "customers read own %1$s" on public.%1$I for select to authenticated using (customer_id in (select public.my_customer_ids()))', t);
+  end loop;
+end $$;
+
+-- functions: app_* and admin_* for signed-in users (each checks who is calling); helpers stay private
+do $$
+declare f text;
+begin
+  for f in
+    select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('ist_today', 'app_first_day', 'qty_text', 'day_text', 'my_customer_ids', 'app_check', 'rate_on', 'planned_on',
+                         'log_activity', 'notify_customer', 'on_delivery_change', 'on_payment_change', 'on_order_change', 'on_customer_approved', 'on_plan_by_admin',
+                         'app_link_account', 'app_create_profile', 'app_update_profile', 'app_set_plan', 'app_add_pause', 'app_end_pause', 'app_place_order',
+                         'app_cancel_order', 'app_summary', 'app_days', 'app_statement', 'app_mark_read', 'app_delete_account', 'admin_planned', 'admin_deliver_order')
+  loop
+    execute 'revoke all on function ' || f || ' from public, anon';
+  end loop;
+  for f in
+    select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and (p.proname like 'app\_%' or p.proname like 'admin\_%' or p.proname in ('ist_today', 'my_customer_ids'))
+       and p.proname not in ('app_check')
+  loop
+    execute 'grant execute on function ' || f || ' to authenticated';
+  end loop;
+end $$;
+
+-- live updates in the app and the admin panel
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['customers', 'deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- ==========================================================
+-- AFTER RUNNING THIS FILE (Supabase Dashboard)
+-- a) Authentication → Sign In / Providers → Phone: turn it ON and choose the SMS provider.
+--    Until the SMS provider is ready, add test numbers under "Test Phone Numbers and OTPs"
+--    (e.g. 919000000001=123456) so the app can be tried without real SMS.
+-- b) Authentication → Sign In / Providers: turn ON "Allow new users to sign up".
+--    This is safe: new logins see nothing except their own customer record;
+--    only users in public.admins can open the admin panel.
+-- ==========================================================

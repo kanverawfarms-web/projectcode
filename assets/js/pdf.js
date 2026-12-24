@@ -37,7 +37,7 @@
         } catch (e) { done(null); }
       };
       img.onerror = function () { logoJob = null; done(null); }; // a bill without the logo is better than no bill
-      img.src = "assets/img/logo-farms.png";
+      img.src = window.KF_PDF_LOGO || "assets/img/logo-farms.png";
     }));
   }
 

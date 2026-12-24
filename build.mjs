@@ -3,7 +3,7 @@
 // Run automatically by `npx wrangler deploy` (see "build" in wrangler.jsonc).
 import { rmSync, mkdirSync, cpSync } from "node:fs";
 
-const PUBLIC = ["index.html", "admin.html", "favicon.ico", "assets"];
+const PUBLIC = ["index.html", "admin.html", "privacy.html", "delete-account.html", "favicon.ico", "assets", "app"];
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist");

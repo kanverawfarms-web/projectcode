@@ -74,6 +74,7 @@
           <button class="tab" data-view="daily"><span class="ico">📒</span>Credit Milk Entry</button>
           <button class="tab" data-view="cash"><span class="ico">💵</span>Counter Sales</button>
           <button class="tab" data-view="payments"><span class="ico">🤝</span>Payments &amp; Dues</button>
+          <button class="tab" data-view="app"><span class="ico">📱</span>App Orders<b class="tab-badge" id="appBadge" hidden>0</b></button>
         </div>
         <div class="side__group" data-mode="sales">
           <p class="side__label">Customers</p>
@@ -478,7 +479,41 @@
           </div>
           <div class="panel__foot">
             <span class="muted small" id="dailyDirty"></span>
-            <button class="btn btn--dark" id="saveDaily">Save entries for this date</button>
+            <div class="row-btns"><button class="btn btn--ghost" id="fillPlanned" hidden>Fill planned milk</button><button class="btn btn--dark" id="saveDaily">Save entries for this date</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== APP ORDERS ===== -->
+      <section class="view" id="view-app">
+        <p class="form-error" id="appSetup" hidden></p>
+        <div class="split split--report" id="appBody">
+          <div>
+            <div class="panel" id="appNew" hidden>
+              <div class="panel__head"><div><h2>New customers from the app</h2><p class="muted small">Approve them if you can deliver to the address. Until then they cannot order.</p></div></div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Customer</th><th>Address</th><th>Outlet</th><th>Signed up</th><th></th></tr></thead>
+                  <tbody id="appNewBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel__head">
+                <div><h2>Orders from the app</h2><p class="muted small">Extra milk ordered for a day. "Mark delivered" adds it to that day's milk entry; saving the day on Credit Milk Entry does the same.</p></div>
+                <div class="quick-range"><button class="chip" data-ofilter="waiting">Waiting</button><button class="chip" data-ofilter="upcoming">Upcoming</button><button class="chip" data-ofilter="recent">Last 30 days</button></div>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Deliver on</th><th>Customer</th><th>Milk</th><th>Note</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="appOrdersBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel__head"><h2>App activity</h2><button class="btn btn--ghost btn--sm" id="appSeen" hidden>Mark all seen</button></div>
+            <ol class="feed" id="appFeed"></ol>
           </div>
         </div>
       </section>
@@ -493,6 +528,7 @@
             <label><span>Customer name <span class="req">*</span></span><input type="text" name="name" required placeholder="Full name" autocomplete="off" /></label>
             <label><span>Phone number <span class="req">*</span></span><input type="tel" name="phone" required placeholder="10-digit mobile" inputmode="tel" autocomplete="off" /></label>
             <label>Location<input type="text" name="location" placeholder="e.g. Gandhi Nagar, or a Google Maps link" autocomplete="off" /></label>
+            <label>Address<input type="text" name="address" placeholder="House no., street (optional)" autocomplete="off" /></label>
             <label><span>Milk rate <span class="req">*</span></span><select name="plan" id="cPlan"></select></label>
             <p class="muted small rate-help">Choose the customer's rate group. <button type="button" class="link-btn" data-goto="price">Add or change rate groups ›</button></p>
             <div class="rate-from" id="cRateFrom" hidden>
@@ -505,6 +541,17 @@
               <p class="muted small">Milk before this date stays at the old rate.</p>
             </div>
             <div class="rate-hist" id="cRateHist" hidden></div>
+            <div class="cplan" id="cPlanBox" hidden>
+              <h3>Daily milk</h3>
+              <p class="muted small" id="cPlanNow"></p>
+              <div class="two">
+                <label>½ L packets / day<input type="number" name="planHalf" min="0" max="20" inputmode="numeric" /></label>
+                <label>1 L packets / day<input type="number" name="planOne" min="0" max="20" inputmode="numeric" /></label>
+              </div>
+              <label>Starting from<input type="date" name="planFrom" /></label>
+              <button class="btn btn--ghost btn--sm" type="button" id="cPlanSave">Save daily milk</button>
+              <p class="muted small">Shown to the customer in the app, and used for "Fill planned milk" on Credit Milk Entry.</p>
+            </div>
             <p class="form-error" id="customerError" role="alert"></p>
             <div class="row-btns">
               <button class="btn btn--dark" type="submit" id="customerSubmit">Add Customer</button>

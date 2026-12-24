@@ -471,3 +471,19 @@ label .stepper { justify-self: start; }
 .modal__warn { background: #FFF1C7; color: #7A5300; border-radius: 10px; padding: .6rem .8rem; font-size: .88rem; font-weight: 600; }
 .modal .quick-range { margin-top: .7rem; }
 @media print { .modal, [data-pdf] { display: none !important; } }
+
+/* ---------- Customer app ---------- */
+.tab-badge { margin-left: auto; background: var(--lime); color: var(--green-ink); font-size: .74rem; min-width: 22px; height: 22px; border-radius: 11px; display: inline-grid; place-items: center; padding: 0 6px; }
+.plan-tag { display: block; margin-top: .2rem; font-size: .76rem; font-weight: 700; color: var(--green); }
+.plan-tag--off { color: var(--muted); }
+.app-tag { font-size: .72rem; font-weight: 700; background: #EEF3E8; color: var(--green-ink); border-radius: 999px; padding: .05rem .45rem; white-space: nowrap; }
+.chip.is-on { background: var(--lime); }
+.cplan { display: grid; gap: .6rem; border-top: 1px solid var(--line); padding-top: .9rem; }
+.cplan h3 { margin: 0; }
+.cplan .btn { justify-self: start; }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; max-height: 640px; overflow-y: auto; }
+.feed li { display: flex; gap: .6rem; padding: .55rem .4rem; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.feed li.is-new { background: #F7FCEB; }
+.feed li small { display: block; color: var(--muted); font-size: .76rem; }
+.feed .feed-empty { color: var(--muted); border: 0; }
+.nowrap { white-space: nowrap; }

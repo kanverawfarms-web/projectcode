@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2B6E4D" />
+  <meta name="robots" content="noindex" />
+  <title>Kanveraw Farms</title>
+  <link rel="icon" href="../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600..800&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <!-- Loading -->
+  <section class="screen screen--splash is-on" id="sSplash">
+    <img src="../assets/img/logo-farms.png" alt="Kanveraw Farms" class="splash__logo" />
+    <div class="spinner" aria-label="Loading"></div>
+  </section>
+
+  <!-- Login: phone number, then the SMS code -->
+  <section class="screen screen--auth" id="sLogin">
+    <div class="auth">
+      <img src="../assets/img/logo-farms.png" alt="Kanveraw Farms" class="auth__logo" />
+      <h1>Fresh buffalo milk<br />at your door</h1>
+      <p class="muted">Log in with your mobile number. We'll send you a code by SMS.</p>
+      <form id="phoneForm" class="card stack" novalidate>
+        <label>Mobile number
+          <div class="phone-in"><span>+91</span><input type="tel" name="phone" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number" /></div>
+        </label>
+        <p class="err" id="phoneErr" role="alert"></p>
+        <button class="btn btn--dark btn--block" type="submit">Send code</button>
+      </form>
+      <form id="codeForm" class="card stack" novalidate hidden>
+        <p>Enter the 6-digit code sent to <b id="codePhone"></b></p>
+        <input type="text" name="code" class="code-in" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="SMS code" />
+        <p class="err" id="codeErr" role="alert"></p>
+        <button class="btn btn--dark btn--block" type="submit">Verify and continue</button>
+        <div class="row-between small">
+          <button type="button" class="link" id="changePhone">Change number</button>
+          <button type="button" class="link" id="resendCode" disabled>Resend code</button>
+        </div>
+      </form>
+      <p class="tiny muted">By continuing you agree to our <a href="#" data-ext="privacy">Privacy Policy</a>.</p>
+    </div>
+  </section>
+
+  <!-- First time: profile -->
+  <section class="screen" id="sProfile">
+    <header class="top"><h1>Your details</h1><p>Tell us where to deliver.</p></header>
+    <form id="profileForm" class="page stack" novalidate>
+      <label>Full name<input type="text" name="name" maxlength="60" autocomplete="name" placeholder="e.g. Anil Kumar" /></label>
+      <fieldset class="outlets"><legend>Nearest outlet</legend>
+        <label class="outlet"><input type="radio" name="branch" value="padmashali" checked /><span><b>Padmashali Township</b><small>Sai Priya Colony, Kapra</small></span></label>
+        <label class="outlet"><input type="radio" name="branch" value="asrao" /><span><b>A.S. Rao Nagar</b><small>Secunderabad</small></span></label>
+      </fieldset>
+      <label>Area / colony<input type="text" name="location" maxlength="80" placeholder="e.g. Sai Priya Colony" /></label>
+      <label>Full delivery address<textarea name="address" rows="3" maxlength="300" placeholder="House no., street, landmark"></textarea></label>
+      <p class="muted small">We deliver within 5 km of our outlets. We will call you if we cannot reach your address.</p>
+      <p class="err" id="profileErr" role="alert"></p>
+      <button class="btn btn--dark btn--block" type="submit">Save and continue</button>
+      <button class="btn btn--ghost btn--block" type="button" data-logout>Log out</button>
+    </form>
+  </section>
+
+  <!-- Main app -->
+  <section class="screen screen--main" id="sMain">
+    <main id="view"></main>
+    <nav class="tabs" aria-label="Main">
+      <button data-go="home"><span>🏠</span>Home</button>
+      <button data-go="calendar"><span>📅</span>Calendar</button>
+      <button data-go="orders"><span>🛒</span>Orders</button>
+      <button data-go="bills"><span>🧾</span>Bills</button>
+      <button data-go="account"><span>👤</span>Account</button>
+    </nav>
+  </section>
+
+  <!-- Bottom sheet (questions and day details) -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet__card" role="dialog" aria-modal="true" id="sheetCard"></div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="../assets/vendor/supabase.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
