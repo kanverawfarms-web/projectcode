@@ -30,6 +30,9 @@ create table if not exists public.email_settings (
 insert into public.email_settings (id, function_url)
 values (1, 'https://vexfilwtjylluamjzpwo.supabase.co/functions/v1/send-emails')
 on conflict (id) do nothing;
+-- Only needed if "Verify JWT" stays ON for the function: put the project's legacy anon key here
+-- (Settings → API Keys → Legacy API keys → anon public). Leave empty when Verify JWT is OFF.
+alter table public.email_settings add column if not exists auth_key text;
 alter table public.email_settings enable row level security;
 revoke all on public.email_settings from public, anon, authenticated;
 grant select on public.email_settings to service_role;
@@ -65,7 +68,8 @@ begin
   select net.http_post(
     url := s.function_url,
     body := p_body,
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', s.hook_secret),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', s.hook_secret)
+               || case when s.auth_key is not null then jsonb_build_object('Authorization', 'Bearer ' || s.auth_key, 'apikey', s.auth_key) else '{}'::jsonb end,
     timeout_milliseconds := 120000
   ) into rid;
   return rid;
