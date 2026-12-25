@@ -35,6 +35,10 @@ Setup, once:
    `select public.email_send_now('welcome', '<customer id>');` then check
    `select created_at, kind, status, email, error from public.email_log order by id desc limit 10;`
 
+Live setup: the function is listed as send-emails but its address is
+`https://vexfilwtjylluamjzpwo.supabase.co/functions/v1/smart-responder` (stored in `public.email_settings.function_url`;
+re-running the SQL file keeps it). Verify JWT is off.
+
 Never put the Resend key in this repo. Resend's free plan sends 100 emails a day and 3,000 a month.
 
 ## Customer app
