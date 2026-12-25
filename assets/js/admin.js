@@ -287,11 +287,11 @@
         return sb.from("customers").select("*").order("name").then(check);
       },
       saveCustomer: function (c) {
-        var row = { name: c.name, phone: c.phone, location: c.location, address: c.address || null };
+        var row = { name: c.name, phone: c.phone, email: c.email || null, location: c.location, address: c.address || null };
         if (!c.id) row.branch = c.branch; // a customer stays in the location they were added to
         var q = c.id ? sb.from("customers").update(row).eq("id", c.id) : sb.from("customers").insert(row);
         return q.select().single().then(function (res) {
-          if (res.error && res.error.code === "23505") throw { code: "duplicate" };
+          if (res.error && res.error.code === "23505") throw { code: /email/i.test(res.error.message + (res.error.details || "")) ? "dupemail" : "duplicate" };
           if (res.error && res.error.code === "23502") throw new Error(SETUP_MSG);
           return checkNew(res);
         });
@@ -927,7 +927,7 @@
     var c = byId(id);
     if (!c) return;
     go("customers");
-    ["id", "name", "phone", "location", "address"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
+    ["id", "name", "phone", "email", "location", "address"].forEach(function (f) { cForm.elements[f].value = c[f] || ""; });
     cForm.dataset.origPlan = planOf(c.id, todayISO());
     planOptions(cForm.elements.plan, cForm.dataset.origPlan);
     cForm.elements.rateFrom.value = "";
@@ -983,7 +983,9 @@
     var phone = normPhone(v("phone"));
     if (phone.length < 10 || phone.length > 13) return fail("phone", "Enter a valid phone number (10-digit mobile).");
 
-    var c = { id: v("id") || undefined, name: v("name"), phone: phone, location: v("location"), address: v("address"), branch: state.salesBranch };
+    var email = v("email").toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("email", "Enter a valid email, or leave it empty.");
+    var c = { id: v("id") || undefined, name: v("name"), phone: phone, email: email || null, location: v("location"), address: v("address"), branch: state.salesBranch };
     var isEdit = !!c.id;
     var plan = cForm.elements.plan.value || DEFAULT_PLAN;
     var planChanged = isEdit ? !samePlan(plan, cForm.dataset.origPlan) : !samePlan(plan, DEFAULT_PLAN);
@@ -999,7 +1001,8 @@
       resetCustomerForm();
       return Promise.all([refreshCustomers(), planChanged ? refreshPrices() : null]);
     }).catch(function (e2) {
-      if (e2 && e2.code === "duplicate") {
+      if (e2 && e2.code === "dupemail") fail("email", "This email is already saved for another customer.");
+      else if (e2 && e2.code === "duplicate") {
         var other = state.customers.find(function (x) { return normPhone(x.phone) === phone && x.id !== c.id; });
         fail("phone", "This phone number is already saved" + (other ? " for " + other.name : "") + ".");
       }

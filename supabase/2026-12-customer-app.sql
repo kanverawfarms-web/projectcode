@@ -295,14 +295,21 @@ begin
   return c;
 end $$;
 
-create or replace function public.app_update_profile(cid uuid, p_name text, p_location text, p_address text) returns public.customers
+-- p_email: null = keep the email as it is (older app versions), empty = remove it
+drop function if exists public.app_update_profile(uuid, text, text, text);
+create or replace function public.app_update_profile(cid uuid, p_name text, p_location text, p_address text, p_email text default null) returns public.customers
 language plpgsql security definer set search_path = '' as $$
-declare c public.customers := public.app_check(cid);
+declare c public.customers := public.app_check(cid); em text := nullif(lower(trim(p_email)), '');
 begin
   p_name := trim(p_name);
   if length(p_name) < 2 or length(p_name) > 60 then raise exception 'Enter your name'; end if;
   if length(coalesce(p_address, '')) > 300 or length(coalesce(p_location, '')) > 80 then raise exception 'The address is too long'; end if;
-  update public.customers set name = p_name, location = nullif(trim(p_location), ''), address = nullif(trim(p_address), '')
+  if em is not null and (length(em) > 120 or em !~* '^[^\s@]+@[^\s@]+\.[^\s@]+$') then raise exception 'Enter a valid email, or leave it empty'; end if;
+  if em is not null and exists (select 1 from public.customers where lower(email) = em and id <> cid) then
+    raise exception 'This email is already used by another account. Use a different email or leave it empty.';
+  end if;
+  update public.customers set name = p_name, location = nullif(trim(p_location), ''), address = nullif(trim(p_address), ''),
+         email = case when p_email is null then email else em end
    where id = cid returning * into c;
   perform public.log_activity(cid, 'profile', c.name || ' updated their profile');
   return c;

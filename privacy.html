@@ -28,6 +28,7 @@
     <ul>
       <li><b>Mobile number</b>: to log you in with a one-time SMS code and to contact you about deliveries.</li>
       <li><b>Name and delivery address</b> (area, house details, nearest outlet): to deliver milk to you.</li>
+      <li><b>Email address</b> (optional): to send you a welcome email and your monthly bill. Leave it empty, or remove it in the app under Account → Edit profile, if you do not want emails.</li>
       <li><b>Your milk records</b>: your daily milk plan, pauses, orders, the milk delivered each day, your rate, your bills and the payments you made.</li>
       <li><b>Messages in the app</b>: notices we send you, such as "milk delivered" or "order confirmed".</li>
     </ul>
@@ -38,6 +39,7 @@
       <li>To deliver milk, keep an accurate record of what was delivered, and prepare your bills.</li>
       <li>To show you your deliveries, bills, orders and balance in the app.</li>
       <li>To contact you about your account, deliveries and payments.</li>
+      <li>If you gave us your email: to send a welcome email and, on the 2nd of every month, last month's bill with a PDF copy.</li>
     </ul>
     <p>We do not sell your information and we do not use it for advertising.</p>
 
@@ -45,6 +47,7 @@
     <ul>
       <li><b>Supabase</b>: stores our database (your customer record, milk entries, bills and app messages).</li>
       <li><b>Google Firebase Authentication</b>: sends the one-time login code to your mobile number and keeps your app login. Google also uses the number to prevent spam and abuse (see the <a href="https://firebase.google.com/support/privacy">Firebase privacy information</a>).</li>
+      <li><b>Resend</b>: sends our emails (the welcome email and monthly bills) to customers who gave us an email address.</li>
       <li><b>Cloudflare</b>: hosts our website.</li>
     </ul>
     <p>These services only process the information needed to provide their service to us.</p>
