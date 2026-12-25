@@ -2284,7 +2284,7 @@
     if (!state.appReady) return Promise.resolve();
     var from = addDays(todayISO(), -30);
     renderPendingCustomers();
-    return Promise.all([store.app.orders(from), store.app.activity(), store.app.reports(addDays(todayISO(), -60)), store.app.pauses(todayISO())]).then(function (r) {
+    return Promise.all([store.app.orders(from), store.app.activity(), store.app.reports(addDays(todayISO(), -60)).catch(function (e) { console.warn("Payments reported in the app: run supabase/2026-12-customer-app.sql again", e); return []; }), store.app.pauses(todayISO())]).then(function (r) {
       state.appOrders = r[0];
       state.appReports = r[2]; state.appPauses = r[3];
       renderOrders();
