@@ -500,13 +500,37 @@
             </div>
             <div class="panel">
               <div class="panel__head">
-                <div><h2>Orders from the app</h2><p class="muted small">Extra milk ordered for a day. "Mark delivered" adds it to that day's milk entry; saving the day on Credit Milk Entry does the same.</p></div>
+                <div><h2>Orders from the app</h2><p class="muted small">Extra milk ordered for a day. "Mark delivered" adds it to that day's milk entry; saving the day on Credit Milk Entry does the same. You can edit or delete any order; the customer is told, and an order you edited can no longer be cancelled in the app.</p></div>
                 <div class="quick-range"><button class="chip" data-ofilter="waiting">Waiting</button><button class="chip" data-ofilter="upcoming">Upcoming</button><button class="chip" data-ofilter="recent">Last 30 days</button></div>
               </div>
               <div class="table-wrap">
                 <table class="grid">
                   <thead><tr><th>Deliver on</th><th>Customer</th><th>Milk</th><th>Note</th><th>Status</th><th></th></tr></thead>
                   <tbody id="appOrdersBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel__head">
+                <div><h2>Payments reported in the app</h2><p class="muted small">Customers tell you they paid. Check you received it, then Confirm: it is added to Payments and their bill. Nothing changes on the bill until you confirm.</p></div>
+                <div class="quick-range"><button class="chip" data-pfilter="waiting">Waiting</button><button class="chip" data-pfilter="recent">Last 60 days</button></div>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Paid on</th><th>Customer</th><th class="r">Amount</th><th>Mode / ref</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="appPayBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel__head">
+                <div><h2>Pauses</h2><p class="muted small">Days a customer gets no daily milk (orders still come). Pauses you add or change are locked in the app; the customer can only ask you to change them.</p></div>
+                <button class="btn btn--dark btn--sm" type="button" id="pauseAdd">＋ Add pause</button>
+              </div>
+              <div class="table-wrap">
+                <table class="grid">
+                  <thead><tr><th>Customer</th><th>From</th><th>To</th><th>Set by</th><th></th></tr></thead>
+                  <tbody id="appPauseBody"></tbody>
                 </table>
               </div>
             </div>
@@ -876,6 +900,22 @@
         <button class="btn btn--lime" type="button" id="pdfShare" hidden>Share</button>
       </div>
       <p class="muted small" id="pdfHint"></p>
+    </form>
+  </div>
+
+  <!-- Edit an app order, a pause or a reported payment -->
+  <div class="modal" id="appEditBox" hidden>
+    <form class="modal__card" id="appEditForm" role="dialog" aria-modal="true" aria-labelledby="appEditTitle" novalidate>
+      <div class="modal__head">
+        <div><p class="muted small" id="appEditSub"></p><h2 id="appEditTitle"></h2></div>
+        <button class="icon-btn" type="button" id="appEditClose" aria-label="Close">×</button>
+      </div>
+      <div id="appEditFields" style="display:grid;gap:.9rem"></div>
+      <p class="form-error" id="appEditError" role="alert"></p>
+      <div class="modal__btns">
+        <button class="btn btn--ghost" type="button" id="appEditCancel">Back</button>
+        <button class="btn btn--dark" type="submit" id="appEditSave">Save</button>
+      </div>
     </form>
   </div>
 

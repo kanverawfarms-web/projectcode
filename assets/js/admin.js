@@ -421,6 +421,15 @@
         approve: function (id) { return sb.from("customers").update({ approved: true }).eq("id", id).then(checkNew); },
         getPlans: function (cid) { return sb.from("daily_plans").select("*").eq("customer_id", cid).order("effective_from").then(checkNew); },
         setPlan: function (row) { return sb.from("daily_plans").upsert(row, { onConflict: "customer_id,effective_from" }).then(checkNew); },
+        deleteOrder: function (id) { return sb.from("orders").delete().eq("id", id).then(checkNew); },
+        reports: function (from) { return sb.from("payment_reports").select("*").or("status.eq.waiting,created_at.gte." + from).order("created_at", { ascending: false }).limit(300).then(checkNew); },
+        waitingReports: function () { return sb.from("payment_reports").select("id", { count: "exact", head: true }).eq("status", "waiting").then(function (r) { checkNew(r); return r.count || 0; }); },
+        confirmPayment: function (id, amount, date, mode) { return sb.rpc("admin_confirm_payment", { p_id: id, p_amount: amount, p_date: date, p_mode: mode }).then(checkNew); },
+        setReport: function (id, patch) { return sb.from("payment_reports").update(Object.assign({ updated_at: new Date().toISOString() }, patch)).eq("id", id).then(checkNew); },
+        pauses: function (from) { return sb.from("pauses").select("*").gte("to_date", from).order("from_date").limit(500).then(checkNew); },
+        addPause: function (row) { return sb.from("pauses").insert(row).then(checkNew); },
+        setPause: function (id, patch) { return sb.from("pauses").update(patch).eq("id", id).then(checkNew); },
+        deletePause: function (id) { return sb.from("pauses").delete().eq("id", id).then(checkNew); },
         live: function (cb) {
           return sb.channel("admin-app").on("postgres_changes", { event: "INSERT", schema: "public", table: "app_activity" }, function (p) { cb(p.new); }).subscribe();
         }
@@ -2222,6 +2231,7 @@
   if (!store.app) $('[data-view="app"]').hidden = true;
   state.planned = {};
   state.orderFilter = "waiting";
+  state.payFilter = "waiting";
 
   var qtyShort = function (h, o) { return [h ? h + " × ½ L" : "", o ? o + " × 1 L" : ""].filter(Boolean).join(" + ") || "—"; };
   function appMissing(e) {
@@ -2274,9 +2284,11 @@
     if (!state.appReady) return Promise.resolve();
     var from = addDays(todayISO(), -30);
     renderPendingCustomers();
-    return Promise.all([store.app.orders(from), store.app.activity()]).then(function (r) {
+    return Promise.all([store.app.orders(from), store.app.activity(), store.app.reports(addDays(todayISO(), -60)), store.app.pauses(todayISO())]).then(function (r) {
       state.appOrders = r[0];
+      state.appReports = r[2]; state.appPauses = r[3];
       renderOrders();
+      renderReports(); renderPauses();
       renderFeed(r[1]);
       updateAppBadge();
     }).catch(function (e) { if (appMissing(e)) loadAppView(); else reportError(e); });
@@ -2305,14 +2317,15 @@
       var c = anyCust(o.customer_id), st = ORDER_STATUS[o.status] || [o.status, ""], open = o.status === "placed" || o.status === "accepted";
       var btns = (o.status === "placed" ? '<button class="link-btn" data-oaccept="' + o.id + '">Accept</button><button class="link-btn link-btn--red" data-oreject="' + o.id + '">Reject</button>' : "") +
         (open ? '<button class="link-btn" data-odeliver="' + o.id + '">Mark delivered</button>' : "") +
-        (o.status === "accepted" ? '<button class="link-btn link-btn--red" data-ocancel="' + o.id + '">Cancel</button>' : "");
+        (o.status === "accepted" ? '<button class="link-btn link-btn--red" data-ocancel="' + o.id + '">Cancel</button>' : "") +
+        (open ? '<button class="link-btn" data-oedit="' + o.id + '">Edit</button>' : "") + '<button class="link-btn link-btn--red" data-odel="' + o.id + '">Delete</button>';
       return "<tr><td><b>" + niceDate(o.deliver_on, true) + "</b>" + (o.deliver_on === addDays(t, 1) ? '<span class="cust-sub">Tomorrow</span>' : o.deliver_on === t ? '<span class="cust-sub">Today</span>' : "") +
         '</td><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(customerLabel(c).split(" — ")[1]) + (c.location ? " · " + esc(c.location) : "") + " · " + esc(BRANCHES[branchOf(c)]) + "</span></td>" +
         '<td class="nowrap">' + esc(qtyShort(o.half_qty, o.one_qty)) + '<span class="cust-sub">' + litres(litresOf(o.half_qty, o.one_qty)) + "</span></td><td>" + esc(o.note || "") + (o.reason ? '<span class="cust-sub">Reason: ' + esc(o.reason) + "</span>" : "") +
-        '</td><td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="r"><div class="actions">' + btns + "</div></td></tr>";
+        '</td><td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (o.changed_by_admin ? '<span class="cust-sub">Edited by you</span>' : "") + '</td><td class="r"><div class="actions">' + btns + "</div></td></tr>";
     }).join("") || '<tr><td colspan="6" class="empty">' + (f === "waiting" ? "No orders waiting. New orders from the app appear here." : "No orders.") + "</td></tr>";
   }
-  var FEED_ICON = { order: "🛒", cancel: "✖️", plan: "🥛", pause: "⏸️", resume: "▶️", signup: "🆕", joined: "📱", profile: "✏️", deleted: "🗑️" };
+  var FEED_ICON = { payment: "💰", order: "🛒", cancel: "✖️", plan: "🥛", pause: "⏸️", resume: "▶️", signup: "🆕", joined: "📱", profile: "✏️", deleted: "🗑️" };
   function renderFeed(list) {
     $("#appFeed").innerHTML = list.map(function (a) {
       return '<li class="' + (a.seen ? "" : "is-new") + '"><span>' + (FEED_ICON[a.kind] || "•") + "</span><div>" + esc(a.detail || a.kind) + "<small>" +
@@ -2322,7 +2335,8 @@
   }
   function updateAppBadge() {
     if (!state.appReady) { $("#appBadge").hidden = true; return; }
-    store.app.waitingCount().then(function (n) {
+    Promise.all([store.app.waitingCount(), store.app.waitingReports().catch(function () { return 0; })]).then(function (r) {
+      var n = r[0] + r[1];
       n += state.allCustomers.filter(function (c) { return c.approved === false; }).length;
       $("#appBadge").textContent = n;
       $("#appBadge").hidden = !n;
@@ -2362,6 +2376,140 @@
     if (!job) return;
     b.disabled = true;
     job.then(function () { toast(msg); return loadAppView(); }).then(function () { if (currentView === "daily" || id.odeliver) loadDay(); })
+      .catch(reportError).then(function () { b.disabled = false; });
+  });
+
+
+  /* ---------- admin is in charge: edit / delete app orders, pauses, reported payments ---------- */
+  var PAY_STATUS = { waiting: ["Waiting", "pill--new"], confirmed: ["Confirmed", "pill--saved"], rejected: ["Not confirmed", "pill--none"], cancelled: ["Withdrawn by customer", "pill--none"] };
+  function renderReports() {
+    var f = state.payFilter;
+    var list = (state.appReports || []).filter(function (r) { return anyCust(r.customer_id) && (f !== "waiting" || r.status === "waiting"); });
+    $$("[data-pfilter]").forEach(function (b) { b.classList.toggle("is-on", b.dataset.pfilter === f); });
+    $("#appPayBody").innerHTML = list.map(function (r) {
+      var c = anyCust(r.customer_id), st = PAY_STATUS[r.status] || [r.status, ""];
+      return "<tr><td><b>" + niceDate(r.paid_on, true) + '</b></td><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(customerLabel(c).split(" — ")[1]) + " · " + esc(BRANCHES[branchOf(c)]) + "</span></td>" +
+        '<td class="r"><b>' + money(r.amount) + "</b></td><td>" + (r.mode === "upi" ? "UPI" : "Cash") + (r.reference ? '<span class="cust-sub">Ref: ' + esc(r.reference) + "</span>" : "") + (r.reason ? '<span class="cust-sub">Reason: ' + esc(r.reason) + "</span>" : "") +
+        '</td><td><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></td><td class="r"><div class="actions">' +
+        (r.status === "waiting" ? '<button class="link-btn" data-pconfirm="' + r.id + '">Confirm</button><button class="link-btn link-btn--red" data-preject="' + r.id + '">Reject</button>' : "") +
+        "</div></td></tr>";
+    }).join("") || '<tr><td colspan="6" class="empty">' + (f === "waiting" ? "No payments waiting. When a customer taps \"I have paid\" in the app, it shows here." : "No payments reported.") + "</td></tr>";
+  }
+  function renderPauses() {
+    var t = todayISO();
+    var list = (state.appPauses || []).filter(function (p) { return anyCust(p.customer_id); })
+      .sort(function (a, b) { return a.from_date < b.from_date ? -1 : a.from_date > b.from_date ? 1 : a.id - b.id; });
+    $("#appPauseBody").innerHTML = list.map(function (p) {
+      var c = anyCust(p.customer_id);
+      return '<tr><td><span class="cust-name">' + esc(c.name) + '</span><span class="cust-sub">' + esc(customerLabel(c).split(" — ")[1]) + " · " + esc(BRANCHES[branchOf(c)]) + "</span></td>" +
+        "<td>" + niceDate(p.from_date, true) + (p.from_date <= t && p.to_date >= t ? '<span class="cust-sub">Paused now</span>' : "") + "</td><td>" + niceDate(p.to_date, true) + "</td>" +
+        '<td><span class="pill ' + (p.changed_by === "admin" ? "pill--saved\">You" : "pill--new\">Customer (app)") + '</span></td><td class="r"><div class="actions"><button class="link-btn" data-pedit="' + p.id + '">Edit</button><button class="link-btn link-btn--red" data-pdel="' + p.id + '">Remove</button></div></td></tr>';
+    }).join("") || '<tr><td colspan="5" class="empty">No pauses now or coming up.</td></tr>';
+  }
+
+  // one small window for editing an order, a pause, or confirming a payment
+  var appEdit = { box: $("#appEditBox"), form: $("#appEditForm"), onSave: null };
+  function openAppEdit(title, sub, fields, saveLabel, onSave) {
+    $("#appEditTitle").textContent = title; $("#appEditSub").textContent = sub || "";
+    $("#appEditFields").innerHTML = fields; $("#appEditError").textContent = "";
+    $("#appEditSave").textContent = saveLabel || "Save"; $("#appEditSave").disabled = false;
+    appEdit.onSave = onSave; appEdit.box.hidden = false;
+    var first = $("input, select", appEdit.form); if (first) first.focus();
+  }
+  function closeAppEdit() { appEdit.box.hidden = true; appEdit.onSave = null; }
+  appEdit.box.addEventListener("click", function (e) { if (e.target === appEdit.box || e.target.closest("#appEditClose") || e.target.closest("#appEditCancel")) closeAppEdit(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !appEdit.box.hidden) closeAppEdit(); });
+  appEdit.form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!appEdit.onSave) return;
+    var f = appEdit.form.elements, err = $("#appEditError"), btn = $("#appEditSave");
+    err.textContent = "";
+    var job;
+    try { job = appEdit.onSave(f); } catch (x) { err.textContent = x.message; return; }
+    if (!job) return;
+    btn.disabled = true;
+    job.then(function (msg) { closeAppEdit(); toast(msg); return loadAppView(); })
+      .then(function () { if (currentView === "daily") loadPlanned(state.date).then(renderDaily); })
+      .catch(function (x) { err.textContent = (x && x.message) || "Could not save."; btn.disabled = false; });
+  });
+  var int20 = function (v) { var n = parseInt(v, 10); return isNaN(n) ? 0 : Math.max(0, Math.min(20, n)); };
+  function custOptions(sel) {
+    return state.allCustomers.filter(function (c) { return c.approved !== false; }).slice().sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + ">" + esc(customerLabel(c)) + " · " + esc(BRANCHES[branchOf(c)]) + "</option>"; }).join("");
+  }
+  function editOrder(o) {
+    var c = anyCust(o.customer_id);
+    openAppEdit("Edit order", c.name + " · ordered in the app",
+      '<label>Deliver on<input type="date" name="date" value="' + o.deliver_on + '" /></label>' +
+      '<div class="two"><label>½ L packets<input type="number" name="half" min="0" max="20" value="' + o.half_qty + '" /></label><label>1 L packets<input type="number" name="one" min="0" max="20" value="' + o.one_qty + '" /></label></div>' +
+      '<label>Note<input type="text" name="note" maxlength="200" value="' + esc(o.note || "") + '" /></label>' +
+      '<p class="muted small">The customer gets a message, and can no longer cancel this order in the app.</p>', "Save order",
+      function (f) {
+        var h = int20(f.half.value), n = int20(f.one.value);
+        if (!f.date.value) throw new Error("Choose the delivery date.");
+        if (!h && !n) throw new Error("Enter at least one packet, or delete the order.");
+        return store.app.setOrder(o.id, { deliver_on: f.date.value, half_qty: h, one_qty: n, note: f.note.value.trim() || null })
+          .then(function () { return "Order saved. " + c.name + " is told."; });
+      });
+  }
+  function editPause(p) {
+    var c = p ? anyCust(p.customer_id) : null, t = todayISO();
+    openAppEdit(p ? "Edit pause" : "Add pause", p ? c.name + (p.changed_by === "admin" ? " · set by you" : " · set by the customer in the app") : "No daily milk on these days",
+      (p ? "" : '<label>Customer<select name="cust"><option value="">Choose a customer</option>' + custOptions("") + "</select></label>") +
+      '<div class="two"><label>First day<input type="date" name="from" value="' + (p ? p.from_date : addDays(t, 1)) + '" /></label><label>Last day<input type="date" name="to" value="' + (p ? p.to_date : addDays(t, 1)) + '" /></label></div>' +
+      '<p class="muted small">The customer gets a message. They cannot change a pause you set; they can call you.</p>', p ? "Save pause" : "Add pause",
+      function (f) {
+        var from = f.from.value, to = f.to.value, cid = p ? p.customer_id : f.cust.value;
+        if (!cid) throw new Error("Choose the customer.");
+        if (!from || !to) throw new Error("Choose the first and last day.");
+        if (to < from) throw new Error("The last day must be on or after the first day.");
+        var name = anyCust(cid).name;
+        var job = p ? store.app.setPause(p.id, { from_date: from, to_date: to, changed_by: "admin" }) : store.app.addPause({ customer_id: cid, from_date: from, to_date: to, changed_by: "admin" });
+        return job.then(function () { return (p ? "Pause saved for " : "Milk paused for ") + name + ": " + niceDate(from) + (to > from ? " – " + niceDate(to) : "") + "."; });
+      });
+  }
+  function confirmReport(r) {
+    var c = anyCust(r.customer_id);
+    openAppEdit("Confirm payment", c.name + " says they paid" + (r.reference ? " · ref " + r.reference : ""),
+      '<label>Amount received (₹)<input type="number" name="amount" min="1" step="0.01" value="' + Number(r.amount) + '" /></label>' +
+      '<div class="two"><label>Date<input type="date" name="date" value="' + r.paid_on + '" max="' + todayISO() + '" /></label>' +
+      '<label>Mode<select name="mode"><option value="upi"' + (r.mode === "upi" ? " selected" : "") + '>UPI</option><option value="cash"' + (r.mode === "cash" ? " selected" : "") + ">Cash</option></select></label></div>" +
+      '<p class="muted small">This adds the payment to ' + esc(c.name) + '\'s bill and Payments, and tells them "Payment received". Change the amount if you received a different amount.</p>', "Confirm payment",
+      function (f) {
+        var amt = Math.round(parseFloat(f.amount.value) * 100) / 100;
+        if (!(amt > 0)) throw new Error("Enter the amount received.");
+        if (!f.date.value) throw new Error("Choose the date.");
+        return store.app.confirmPayment(r.id, amt, f.date.value, f.mode.value).then(function () { return money(amt) + " from " + c.name + " added to Payments."; });
+      });
+  }
+  $("#pauseAdd").addEventListener("click", function () { editPause(null); });
+  $("#view-app").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var d = b.dataset, find = function (list, k) { return (list || []).filter(function (x) { return String(x.id) === String(k); })[0]; };
+    if (d.pfilter) { state.payFilter = d.pfilter; renderReports(); return; }
+    if (d.oedit) { var oe = find(state.appOrders, d.oedit); if (oe) editOrder(oe); return; }
+    if (d.pedit) { var pe = find(state.appPauses, d.pedit); if (pe) editPause(pe); return; }
+    if (d.pconfirm) { var rc = find(state.appReports, d.pconfirm); if (rc) confirmReport(rc); return; }
+    var job = null, msg = "";
+    if (d.odel) {
+      var od = find(state.appOrders, d.odel), oc = od && anyCust(od.customer_id);
+      if (!od || !confirm("Delete this order?\n" + oc.name + ": " + qtyShort(od.half_qty, od.one_qty) + " on " + niceDate(od.deliver_on) + (od.status === "placed" || od.status === "accepted" ? "\nThe customer is told." : ""))) return;
+      job = store.app.deleteOrder(od.id); msg = "Order deleted";
+    }
+    if (d.pdel) {
+      var pd = find(state.appPauses, d.pdel), pc = pd && anyCust(pd.customer_id);
+      if (!pd || !confirm("Remove the pause for " + pc.name + " (" + niceDate(pd.from_date) + " – " + niceDate(pd.to_date) + ")?\nTheir daily milk comes on these days again. The customer is told.")) return;
+      job = store.app.deletePause(pd.id); msg = "Pause removed. " + pc.name + " is told.";
+    }
+    if (d.preject) {
+      var rr = find(state.appReports, d.preject), reason = prompt("Why can't you confirm this payment? (the customer sees this)", "Payment not received");
+      if (!rr || reason === null) return;
+      job = store.app.setReport(rr.id, { status: "rejected", reason: reason.trim().slice(0, 200) || null }); msg = "Payment marked not confirmed. The customer is told.";
+    }
+    if (!job) return;
+    b.disabled = true;
+    job.then(function () { toast(msg); return loadAppView(); }).then(function () { if (currentView === "daily") loadPlanned(state.date).then(renderDaily); })
       .catch(reportError).then(function () { b.disabled = false; });
   });
 

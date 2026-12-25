@@ -83,6 +83,26 @@ create table if not exists public.orders (
 );
 create index if not exists orders_date_idx on public.orders (deliver_on);
 create index if not exists orders_customer_idx on public.orders (customer_id);
+-- true once Kanveraw Farms changed the order: the customer can no longer cancel it in the app
+alter table public.orders add column if not exists changed_by_admin boolean not null default false;
+
+-- 5b) Payments the customer reports in the app ("I have paid").
+--     Only the admin turns one into a real payment (Confirm); until then the bill does not change.
+create table if not exists public.payment_reports (
+  id           bigint generated always as identity primary key,
+  customer_id  uuid not null references public.customers(id) on delete cascade,
+  amount       numeric(10,2) not null check (amount > 0 and amount <= 100000),
+  mode         text not null default 'upi' check (mode in ('cash', 'upi')),
+  paid_on      date not null,
+  reference    text check (length(reference) <= 100),
+  status       text not null default 'waiting' check (status in ('waiting', 'confirmed', 'rejected', 'cancelled')),
+  reason       text check (length(reason) <= 200),
+  payment_id   bigint references public.payments(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists payment_reports_customer_idx on public.payment_reports (customer_id, created_at desc);
+create index if not exists payment_reports_status_idx on public.payment_reports (status);
 
 -- 6) Messages to the customer, shown in the app
 create table if not exists public.notifications (
@@ -121,6 +141,12 @@ language sql stable set search_path = '' as $$
   select (now() at time zone 'Asia/Kolkata')::date
        + case when extract(hour from now() at time zone 'Asia/Kolkata') < coalesce((select cutoff_hour from public.app_settings where id = 1), 21)
               then 1 else 2 end;
+$$;
+
+-- an amount in Indian style for messages: 1,250 · 99.5
+create or replace function public.amt_text(n numeric) returns text
+language sql immutable set search_path = '' as $$
+  select rtrim(rtrim(to_char(round(n, 2), 'FM99,99,99,990.00'), '0'), '.');
 $$;
 
 create or replace function public.qty_text(h int, o int) returns text
@@ -291,6 +317,11 @@ begin
   if p_from < public.app_first_day() then raise exception 'The earliest date you can change is %', to_char(public.app_first_day(), 'FMDD Mon YYYY'); end if;
   if p_from > public.ist_today() + 60 then raise exception 'Choose a date within the next 2 months'; end if;
   if p_half not between 0 and 20 or p_one not between 0 and 20 then raise exception 'Choose up to 20 packets'; end if;
+  -- a change Kanveraw Farms planned stays: the customer cannot overwrite it
+  if exists (select 1 from public.daily_plans where customer_id = cid and effective_from >= p_from and changed_by = 'admin') then
+    raise exception 'Kanveraw Farms has set your daily milk from %. Please call us to change it, or choose a date after that.',
+      (select to_char(max(effective_from), 'FMDD Mon YYYY') from public.daily_plans where customer_id = cid and effective_from >= p_from and changed_by = 'admin');
+  end if;
   delete from public.daily_plans where customer_id = cid and effective_from > p_from;
   insert into public.daily_plans (customer_id, effective_from, half_qty, one_qty, changed_by)
   values (cid, p_from, p_half, p_one, 'app')
@@ -319,6 +350,7 @@ begin
   select * into p from public.pauses where id = p_id;
   if not found then raise exception 'Pause not found'; end if;
   c := public.app_check(p.customer_id);
+  if p.changed_by = 'admin' then raise exception 'Kanveraw Farms set this pause. Please call us to change it.'; end if;
   if p.to_date < f then raise exception 'This pause can no longer be changed'; end if;
   if p.from_date >= f then delete from public.pauses where id = p_id;
   else update public.pauses set to_date = f - 1 where id = p_id; end if;
@@ -348,9 +380,42 @@ begin
   if not found then raise exception 'Order not found'; end if;
   c := public.app_check(o.customer_id);
   if o.status not in ('placed', 'accepted') then raise exception 'This order can no longer be cancelled'; end if;
+  if o.changed_by_admin then raise exception 'Kanveraw Farms changed this order. Please call us to cancel it.'; end if;
   if o.deliver_on < public.app_first_day() then raise exception 'It is too late to cancel this order. Please call us'; end if;
   update public.orders set status = 'cancelled', updated_at = now() where id = p_id;
   perform public.log_activity(c.id, 'cancel', c.name || ' cancelled the order for ' || public.day_text(o.deliver_on));
+end $$;
+
+-- "I have paid": the admin confirms it (then it is a payment on the bill) or rejects it
+create or replace function public.app_report_payment(cid uuid, p_amount numeric, p_mode text, p_date date, p_ref text) returns public.payment_reports
+language plpgsql security definer set search_path = '' as $$
+declare c public.customers := public.app_check(cid); r public.payment_reports;
+begin
+  p_amount := round(p_amount, 2);
+  if p_amount is null or p_amount <= 0 or p_amount > 100000 then raise exception 'Enter the amount you paid'; end if;
+  if p_mode not in ('cash', 'upi') then raise exception 'Choose cash or UPI'; end if;
+  if p_date is null or p_date > public.ist_today() then raise exception 'The payment date cannot be in the future'; end if;
+  if p_date < public.ist_today() - 60 then raise exception 'For payments older than 2 months, please call us'; end if;
+  if (select count(*) from public.payment_reports where customer_id = cid and status = 'waiting') >= 5 then
+    raise exception 'You have payments waiting to be confirmed. Please wait for them first';
+  end if;
+  insert into public.payment_reports (customer_id, amount, mode, paid_on, reference)
+  values (cid, p_amount, p_mode, p_date, nullif(left(trim(p_ref), 100), '')) returning * into r;
+  perform public.log_activity(cid, 'payment', c.name || ' says they paid ₹' || public.amt_text(p_amount) ||
+    ' by ' || case when p_mode = 'upi' then 'UPI' else 'cash' end || ' on ' || public.day_text(p_date) || coalesce(' (ref ' || r.reference || ')', ''));
+  return r;
+end $$;
+
+create or replace function public.app_cancel_payment_report(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r public.payment_reports; c public.customers;
+begin
+  select * into r from public.payment_reports where id = p_id;
+  if not found then raise exception 'Not found'; end if;
+  c := public.app_check(r.customer_id);
+  if r.status <> 'waiting' then raise exception 'Kanveraw Farms has already checked this payment'; end if;
+  update public.payment_reports set status = 'cancelled', updated_at = now() where id = p_id;
+  perform public.log_activity(c.id, 'cancel', c.name || ' withdrew the payment of ₹' || public.amt_text(r.amount) || ' they reported');
 end $$;
 
 -- Home screen: balance, rate and the next deliveries
@@ -375,7 +440,8 @@ begin
     'support_phone', s.support_phone,
     'credit', round(credit, 2), 'paid', round(paid, 2), 'due', round(credit - paid, 2),
     'rate', public.rate_on(cid, t), 'rate_group', coalesce(plan_name, 'Standard'),
-    'unread', (select count(*) from public.notifications where customer_id = cid and read_at is null)
+    'unread', (select count(*) from public.notifications where customer_id = cid and read_at is null),
+    'reported', (select coalesce(sum(amount), 0) from public.payment_reports where customer_id = cid and status = 'waiting')
   );
 end $$;
 
@@ -434,6 +500,7 @@ begin
   for r in select id, name from public.customers where user_id = uid loop
     delete from public.notifications where customer_id = r.id;
     update public.orders set status = 'cancelled', updated_at = now() where customer_id = r.id and status in ('placed', 'accepted') and deliver_on >= public.app_first_day();
+    update public.payment_reports set status = 'cancelled', updated_at = now() where customer_id = r.id and status = 'waiting';
     perform public.log_activity(r.id, 'deleted', r.name || ' deleted their app account');
   end loop;
   update public.customers set user_id = null where user_id = uid;
@@ -473,6 +540,25 @@ begin
   update public.orders set status = 'delivered', updated_at = now() where id = p_id;
 end $$;
 
+-- Confirm a payment the customer reported: it becomes a payment on their bill (amount, date and mode as checked by the admin)
+create or replace function public.admin_confirm_payment(p_id bigint, p_amount numeric, p_date date, p_mode text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare r public.payment_reports; br text; pid bigint;
+begin
+  if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  select * into r from public.payment_reports where id = p_id for update;
+  if not found then raise exception 'Not found'; end if;
+  if r.status <> 'waiting' then raise exception 'This payment is already %', r.status; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Enter the amount received'; end if;
+  if p_mode not in ('cash', 'upi') then raise exception 'Choose cash or UPI'; end if;
+  select branch into br from public.customers where id = r.customer_id;
+  insert into public.payments (branch, customer_id, pay_date, amount, mode, note)
+  values (br, r.customer_id, coalesce(p_date, r.paid_on), round(p_amount, 2), p_mode, 'Reported in the app' || coalesce(', ref ' || r.reference, ''))
+  returning id into pid;
+  update public.payment_reports set status = 'confirmed', payment_id = pid, updated_at = now() where id = p_id;
+  return pid;
+end $$;
+
 -- ==========================================================
 -- Automatic messages and order updates
 -- ==========================================================
@@ -507,21 +593,55 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
     perform public.notify_customer(new.customer_id, 'payment', 'Payment received',
-      '₹' || trim(to_char(new.amount, 'FM99,99,99,990.##')) || ' by ' || case when new.mode = 'upi' then 'UPI' else 'cash' end || ' on ' || public.day_text(new.pay_date) || '. Thank you!');
+      '₹' || public.amt_text(new.amount) || ' by ' || case when new.mode = 'upi' then 'UPI' else 'cash' end || ' on ' || public.day_text(new.pay_date) || '. Thank you!');
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if (new.amount, new.pay_date, new.mode) is distinct from (old.amount, old.pay_date, old.mode) then
+      perform public.notify_customer(new.customer_id, 'payment', 'Payment entry updated',
+        '₹' || public.amt_text(new.amount) || ' by ' || case when new.mode = 'upi' then 'UPI' else 'cash' end || ' on ' || public.day_text(new.pay_date) || '.');
+    end if;
     return new;
   end if;
   perform public.notify_customer(old.customer_id, 'payment', 'Payment entry removed',
-    'The payment of ₹' || trim(to_char(old.amount, 'FM99,99,99,990.##')) || ' on ' || public.day_text(old.pay_date) || ' was removed.');
+    'The payment of ₹' || public.amt_text(old.amount) || ' on ' || public.day_text(old.pay_date) || ' was removed.');
   return old;
 end $$;
 drop trigger if exists payments_app on public.payments;
-create trigger payments_app after insert or delete on public.payments
+create trigger payments_app after insert or update or delete on public.payments
   for each row execute function public.on_payment_change();
+
+-- the admin changed an order: mark it (the customer can no longer cancel it)
+create or replace function public.on_order_admin_edit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.is_admin() and (new.half_qty, new.one_qty, new.deliver_on, new.note) is distinct from (old.half_qty, old.one_qty, old.deliver_on, old.note) then
+    new.changed_by_admin := true;
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_admin_edit on public.orders;
+create trigger orders_admin_edit before update on public.orders
+  for each row execute function public.on_order_admin_edit();
 
 create or replace function public.on_order_change() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if new.status = old.status then return new; end if;
+  if tg_op = 'DELETE' then
+    if public.is_admin() and old.status in ('placed', 'accepted') then
+      perform public.notify_customer(old.customer_id, 'order', 'Order removed',
+        'Your order of ' || public.qty_text(old.half_qty, old.one_qty) || ' for ' || public.day_text(old.deliver_on) || ' was removed by Kanveraw Farms.');
+    end if;
+    return old;
+  end if;
+  if new.status = old.status then
+    if public.is_admin() and (new.half_qty, new.one_qty, new.deliver_on) is distinct from (old.half_qty, old.one_qty, old.deliver_on) then
+      perform public.notify_customer(new.customer_id, 'order', 'Order changed',
+        'Kanveraw Farms changed your order to ' || public.qty_text(new.half_qty, new.one_qty) || ' on ' || public.day_text(new.deliver_on) ||
+        case when new.deliver_on <> old.deliver_on then ' (was ' || public.day_text(old.deliver_on) || ').' else '.' end);
+    end if;
+    return new;
+  end if;
   if new.status = 'accepted' then
     perform public.notify_customer(new.customer_id, 'order', 'Order confirmed', public.qty_text(new.half_qty, new.one_qty) || ' on ' || public.day_text(new.deliver_on) || '.');
   elsif new.status = 'rejected' then
@@ -533,8 +653,30 @@ begin
   return new;
 end $$;
 drop trigger if exists orders_app on public.orders;
-create trigger orders_app after update on public.orders
+create trigger orders_app after update or delete on public.orders
   for each row execute function public.on_order_change();
+
+-- payment the customer reported: rejected or removed by the admin (a confirmed one is told by "Payment received")
+create or replace function public.on_payment_report_change() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then return coalesce(new, old); end if;
+  if tg_op = 'DELETE' then
+    if old.status = 'waiting' then
+      perform public.notify_customer(old.customer_id, 'payment', 'Payment not found',
+        'We could not find your payment of ₹' || public.amt_text(old.amount) || ' on ' || public.day_text(old.paid_on) || '. Please call us.');
+    end if;
+    return old;
+  end if;
+  if new.status = 'rejected' and old.status <> 'rejected' then
+    perform public.notify_customer(new.customer_id, 'payment', 'Payment not confirmed',
+      'Your payment of ₹' || public.amt_text(new.amount) || ' on ' || public.day_text(new.paid_on) || ' could not be confirmed' || coalesce(': ' || new.reason, '. Please call us.'));
+  end if;
+  return new;
+end $$;
+drop trigger if exists payment_reports_app on public.payment_reports;
+create trigger payment_reports_app after update or delete on public.payment_reports
+  for each row execute function public.on_payment_report_change();
 
 create or replace function public.on_customer_approved() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -561,7 +703,7 @@ begin
            when new.half_qty + new.one_qty = 0 then 'Daily milk stopped from ' || public.day_text(new.effective_from) || '.'
            else public.qty_text(new.half_qty, new.one_qty) || ' every day from ' || public.day_text(new.effective_from) || '.' end);
   else
-    perform public.notify_customer(r.customer_id, 'pause', case when tg_op = 'DELETE' then 'Pause removed' else 'Milk paused' end,
+    perform public.notify_customer(r.customer_id, 'pause', case when tg_op = 'DELETE' then 'Pause removed' when tg_op = 'UPDATE' then 'Pause changed' else 'Milk paused' end,
       public.day_text(r.from_date) || case when r.to_date > r.from_date then ' – ' || public.day_text(r.to_date) else '' end || ', by Kanveraw Farms.');
   end if;
   return coalesce(new, old);
@@ -570,19 +712,19 @@ drop trigger if exists daily_plans_admin on public.daily_plans;
 create trigger daily_plans_admin after insert or update or delete on public.daily_plans
   for each row execute function public.on_plan_by_admin();
 drop trigger if exists pauses_admin on public.pauses;
-create trigger pauses_admin after insert or delete on public.pauses
+create trigger pauses_admin after insert or update or delete on public.pauses
   for each row execute function public.on_plan_by_admin();
 
 -- ==========================================================
 -- Access
 -- ==========================================================
-revoke all on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity from anon;
+revoke all on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity, public.payment_reports from anon;
 revoke insert, update, delete, truncate on public.customers, public.deliveries, public.payments from anon;
-grant select, insert, update, delete on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity to authenticated;
+grant select, insert, update, delete on public.app_settings, public.daily_plans, public.pauses, public.orders, public.notifications, public.app_activity, public.payment_reports to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 -- app users (Firebase token, role anon) may only SELECT, and only their own rows (policies below)
 grant select on public.customers, public.deliveries, public.payments, public.app_settings,
-  public.daily_plans, public.pauses, public.orders, public.notifications to anon;
+  public.daily_plans, public.pauses, public.orders, public.notifications, public.payment_reports to anon;
 
 alter table public.app_settings  enable row level security;
 alter table public.daily_plans   enable row level security;
@@ -590,12 +732,13 @@ alter table public.pauses        enable row level security;
 alter table public.orders        enable row level security;
 alter table public.notifications enable row level security;
 alter table public.app_activity  enable row level security;
+alter table public.payment_reports enable row level security;
 
 -- admins: everything
 do $$
 declare t text;
 begin
-  foreach t in array array['app_settings', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity'] loop
+  foreach t in array array['app_settings', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity', 'payment_reports'] loop
     execute format('drop policy if exists "admins manage %1$s" on public.%1$I', t);
     execute format('create policy "admins manage %1$s" on public.%1$I for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()))', t);
   end loop;
@@ -609,7 +752,7 @@ create policy "customers read own settings" on public.app_settings for select to
 do $$
 declare t text;
 begin
-  foreach t in array array['deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications'] loop
+  foreach t in array array['deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications', 'payment_reports'] loop
     execute format('drop policy if exists "customers read own %1$s" on public.%1$I', t);
     execute format('create policy "customers read own %1$s" on public.%1$I for select to anon, authenticated using (customer_id in (select public.my_customer_ids()))', t);
   end loop;
@@ -622,10 +765,10 @@ begin
   for f in
     select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public'
-       and p.proname in ('app_uid', 'app_phone', 'ist_today', 'app_first_day', 'qty_text', 'day_text', 'my_customer_ids', 'app_check', 'rate_on', 'planned_on',
+       and p.proname in ('app_uid', 'app_phone', 'amt_text', 'ist_today', 'app_first_day', 'qty_text', 'day_text', 'my_customer_ids', 'app_check', 'rate_on', 'planned_on',
                          'log_activity', 'notify_customer', 'on_delivery_change', 'on_payment_change', 'on_order_change', 'on_customer_approved', 'on_plan_by_admin',
                          'app_link_account', 'app_create_profile', 'app_update_profile', 'app_set_plan', 'app_add_pause', 'app_end_pause', 'app_place_order',
-                         'app_cancel_order', 'app_summary', 'app_days', 'app_statement', 'app_mark_read', 'app_delete_account', 'admin_planned', 'admin_deliver_order')
+                         'app_cancel_order', 'app_report_payment', 'app_cancel_payment_report', 'admin_confirm_payment', 'on_payment_report_change', 'on_order_admin_edit', 'app_summary', 'app_days', 'app_statement', 'app_mark_read', 'app_delete_account', 'admin_planned', 'admin_deliver_order')
   loop
     execute 'revoke all on function ' || f || ' from public, anon';
   end loop;
@@ -654,7 +797,7 @@ do $$
 declare t text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach t in array array['customers', 'deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity'] loop
+    foreach t in array array['customers', 'deliveries', 'payments', 'daily_plans', 'pauses', 'orders', 'notifications', 'app_activity', 'payment_reports'] loop
       if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);
       end if;
